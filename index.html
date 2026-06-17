@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Retenção por Cohort — Força de Vendas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #21262d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #3fb950;
+    --accent2: #58a6ff;
+    --warn: #d29922;
+    --danger: #f85149;
+    --pill-bg: #1f2937;
+    --radius: 8px;
+    --font: 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; min-height: 100vh; }
+
+  /* HEADER */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+  header h1 span { color: var(--accent2); }
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+  .btn { padding: 7px 14px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--pill-bg); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 500; transition: background .15s; }
+  .btn:hover { background: #2d333b; }
+  .btn-primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .btn-primary:hover { background: #388bfd; }
+  #fileInput { display: none; }
+  .badge-updated { font-size: 11px; color: var(--muted); background: #1f2937; padding: 4px 10px; border-radius: 20px; }
+
+  /* LAYOUT */
+  .container { padding: 20px 24px; max-width: 1400px; }
+
+  /* KPI ROW */
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+  .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 6px; }
+  .kpi-value { font-size: 26px; font-weight: 700; line-height: 1; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 5px; }
+  .green { color: var(--accent); }
+  .blue { color: var(--accent2); }
+  .yellow { color: var(--warn); }
+  .red { color: var(--danger); }
+
+  /* TABS */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 8px 16px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s; }
+  .tab.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* FILTERS */
+  .filters { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .filters label { font-size: 12px; color: var(--muted); }
+  select, input[type=text] { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius); padding: 6px 10px; font-size: 13px; }
+  select:focus, input:focus { outline: none; border-color: var(--accent2); }
+
+  /* SECTION */
+  .section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px; }
+
+  /* COHORT TABLE */
+  .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #1c2128; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 10px 14px; text-align: right; white-space: nowrap; }
+  th:first-child { text-align: left; }
+  td { padding: 9px 14px; border-top: 1px solid var(--border); text-align: right; font-size: 13px; white-space: nowrap; }
+  td:first-child { text-align: left; font-weight: 500; }
+  tr:hover td { background: #1c2128; }
+  .bar-cell { width: 120px; }
+  .bar-wrap { background: #21262d; border-radius: 4px; height: 8px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .chip-green { background: #0f2f17; color: var(--accent); }
+  .chip-yellow { background: #2b2006; color: var(--warn); }
+  .chip-red { background: #2d0d0d; color: var(--danger); }
+
+  /* CHART SVG */
+  .chart-container { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 20px; }
+  .chart-title { font-size: 12px; color: var(--muted); margin-bottom: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+  svg text { font-family: var(--font); }
+
+  /* GRID 2 COLS */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* HEATMAP COHORT */
+  .heatmap-cell { display: inline-block; width: 44px; height: 36px; line-height: 36px; text-align: center; font-size: 11px; font-weight: 600; border-radius: 4px; }
+
+  /* LEGEND */
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  /* TOOLTIP (global) */
+  #tooltip {
+    position: fixed; pointer-events: none; background: #1c2128; border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 12px; font-size: 12px; color: var(--text);
+    z-index: 9999; display: none; box-shadow: 0 4px 12px rgba(0,0,0,.4); max-width: 220px;
+  }
+
+  /* RANK LIST */
+  .rank-list { list-style: none; }
+  .rank-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .rank-list li:last-child { border-bottom: none; }
+  .rank-num { width: 22px; font-size: 12px; color: var(--muted); text-align: right; }
+  .rank-name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-bar-wrap { width: 80px; background: var(--border); border-radius: 4px; height: 6px; }
+  .rank-bar-fill { height: 6px; border-radius: 4px; background: var(--accent2); }
+  .rank-val { font-size: 12px; font-weight: 600; width: 38px; text-align: right; }
+
+  /* IMPORT PANEL */
+  .import-panel { background: var(--surface); border: 1px dashed #3d444d; border-radius: var(--radius); padding: 24px; text-align: center; margin-bottom: 24px; }
+  .import-panel p { color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+  /* COHORT HEATMAP TABLE */
+  .hm-table th, .hm-table td { font-size: 11px; padding: 5px 8px; text-align: center; }
+  .hm-table th:first-child, .hm-table td:first-child { text-align: left; font-size: 12px; }
+
+  /* Scrollable rank */
+  .rank-scroll { max-height: 340px; overflow-y: auto; padding-right: 8px; }
+  .rank-scroll::-webkit-scrollbar { width: 4px; }
+  .rank-scroll::-webkit-scrollbar-track { background: transparent; }
+  .rank-scroll::-webkit-scrollbar-thumb { background: #3d444d; border-radius: 4px; }
+  .rank-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .rank-list li:last-child { border-bottom: none; }
+  .rank-val { font-size: 12px; font-weight: 600; min-width: 44px; text-align: right; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Força de Vendas — <span>Retenção & LTV por Cohort</span></h1>
+  <div class="header-actions">
+    <span class="badge-updated" id="badgeDate">Base: mai/2025 – mai/2026</span>
+    <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">⬆ Importar novo XLSX</button>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="importXLSX(event)">
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- KPIs -->
+  <div class="kpi-row" id="kpiRow"></div>
+
+  <!-- FILTROS GLOBAIS: ANO + PRODUTO -->
+  <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 16px;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span style="font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;">Ano:</span>
+      <div id="anoBtns" style="display:flex;gap:6px;"></div>
+    </div>
+    <div style="width:1px;height:24px;background:var(--border);"></div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span style="font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;">Produto:</span>
+      <div id="prodBtns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    </div>
+    <span style="font-size:11px;color:var(--muted);margin-left:4px;" id="prodFiltLabel"></span>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('visao-geral')">Visão Geral</div>
+    <div class="tab" onclick="switchTab('por-produto')">Por Produto</div>
+    <div class="tab" onclick="switchTab('por-cidade')">Por Cidade</div>
+    <div class="tab" onclick="switchTab('por-vendedor')">Por Vendedor</div>
+    <div class="tab" onclick="switchTab('churn-detail')">Churn Mensal</div>
+    <div class="tab" onclick="switchTab('financeiro')" style="color:var(--warn)">💰 Financeiro</div>
+  </div>
+
+  <!-- TAB: VISÃO GERAL -->
+  <div id="tab-visao-geral" class="tab-panel active">
+    <div class="chart-container">
+      <div class="chart-title">Vendas Ativas vs Canceladas por Cohort</div>
+      <svg id="chartGeral" width="100%" height="300"></svg>
+    </div>
+    <div class="grid2">
+      <div class="chart-container">
+        <div class="chart-title">% Retenção por Cohort</div>
+        <svg id="chartRetencao" width="100%" height="220"></svg>
+      </div>
+      <div class="chart-container">
+        <div class="chart-title">MRR Estimado das Vendas Ativas (R$)</div>
+        <svg id="chartMRR" width="100%" height="220"></svg>
+      </div>
+    </div>
+    <div class="section-title">Tabela Cohort — Retenção e LTV</div>
+    <div class="table-wrap">
+      <table id="tblCohort">
+        <thead><tr>
+          <th>Cohort</th>
+          <th>Vendas</th>
+          <th>Ativas</th>
+          <th>Canceladas</th>
+          <th>% Retenção</th>
+          <th class="bar-cell"></th>
+          <th>Ticket Médio</th>
+          <th>MRR Estimado</th>
+          <th>LTV 12m est.</th>
+        </tr></thead>
+        <tbody id="tbodyCohort"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB: PRODUTO -->
+  <div id="tab-por-produto" class="tab-panel">
+    <div class="chart-container">
+      <div class="chart-title">Retenção por Produto e Cohort</div>
+      <div class="legend" id="legendProd" style="margin-bottom:8px"></div>
+      <svg id="chartProd" width="100%" height="240"></svg>
+    </div>
+
+    <!-- FILTRO ABAIXO -->
+    <div class="filters" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-bottom:8px">
+      <label>Filtrar cohort:</label>
+      <select id="filtProdCohort" onchange="renderProduto()"><option value="">Todos</option></select>
+    </div>
+    <div class="table-wrap">
+      <table id="tblProd">
+        <thead><tr>
+          <th>Cohort</th><th>Produto</th><th>Vendas</th><th>Ativas</th><th>Canceladas</th><th>% Retenção</th><th class="bar-cell"></th><th>Ticket Médio</th>
+        </tr></thead>
+        <tbody id="tbodyProd"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB: CIDADE -->
+  <div id="tab-por-cidade" class="tab-panel">
+    <div class="grid2">
+      <div class="chart-container">
+        <div class="chart-title">Cidades — % Retenção (pior → melhor, mín. 20 vendas)</div>
+        <div class="rank-scroll"><ul class="rank-list" id="rankCidade"></ul></div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-title">Cidades — Volume Ativo (menor → maior)</div>
+        <div class="rank-scroll"><ul class="rank-list" id="rankCidadeVol"></ul></div>
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-bottom:0">
+      <table id="tblCidade">
+        <thead><tr>
+          <th>Cohort</th><th>Cidade</th><th>Vendas</th><th>Ativas</th><th>Canceladas</th><th>% Retenção</th><th class="bar-cell"></th><th>Ticket Médio</th>
+        </tr></thead>
+        <tbody id="tbodyCidade"></tbody>
+      </table>
+    </div>
+    <!-- FILTROS ABAIXO -->
+    <div class="filters" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-top:12px">
+      <label>Cohort(s):</label>
+      <div id="filtCidCohortBtns" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+      <label style="margin-left:8px">Cidade:</label>
+      <select id="filtCidNome" onchange="renderCidade()"><option value="">Todas</option></select>
+    </div>
+  </div>
+
+  <!-- TAB: VENDEDOR -->
+  <div id="tab-por-vendedor" class="tab-panel">
+    <div class="grid2">
+      <div class="chart-container">
+        <div class="chart-title">Vendedores — % Retenção (pior → melhor, mín. 10 vendas)</div>
+        <div class="rank-scroll"><ul class="rank-list" id="rankVendRet"></ul></div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-title">Vendedores — Volume Ativo (menor → maior)</div>
+        <div class="rank-scroll"><ul class="rank-list" id="rankVendVol"></ul></div>
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-bottom:0">
+      <table id="tblVend">
+        <thead><tr>
+          <th>Cohort</th><th>Vendedor</th><th>Vendas</th><th>Ativas</th><th>Canceladas</th><th>% Retenção</th><th class="bar-cell"></th><th>Ticket Médio</th>
+        </tr></thead>
+        <tbody id="tbodyVend"></tbody>
+      </table>
+    </div>
+    <!-- FILTROS ABAIXO -->
+    <div class="filters" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-top:12px">
+      <label>Cohort(s):</label>
+      <div id="filtVendCohortBtns" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+      <label style="margin-left:8px">Buscar vendedor:</label>
+      <input type="text" id="filtVendNome" placeholder="Nome..." oninput="renderVendedor()" style="width:180px">
+    </div>
+  </div>
+
+  <!-- TAB: CHURN DETAIL -->
+  <div id="tab-churn-detail" class="tab-panel">
+    <div class="grid2">
+      <div class="chart-container">
+        <div class="chart-title">Cancelamentos por Mês (base Churn)</div>
+        <svg id="chartChurn" width="100%" height="220"></svg>
+      </div>
+      <div class="chart-container">
+        <div class="chart-title">Cancelamentos por Produto / Mês</div>
+        <svg id="chartChurnProd" width="100%" height="220"></svg>
+      </div>
+    </div>
+    <div class="section-title" style="margin-bottom:14px">Retenção por Cohort × Produto — Barras Horizontais</div>
+    <div class="grid2">
+      <div class="chart-container" id="hmBarInternet">
+        <div class="chart-title" style="color:#58a6ff">Internet</div>
+        <div id="hmBarBodyInternet"></div>
+      </div>
+      <div class="chart-container" id="hmBarTV">
+        <div class="chart-title" style="color:#e88c23">TV</div>
+        <div id="hmBarBodyTV"></div>
+      </div>
+      <div class="chart-container" id="hmBarMovel">
+        <div class="chart-title" style="color:#3fb950">Móvel</div>
+        <div id="hmBarBodyMovel"></div>
+      </div>
+      <div class="chart-container" id="hmBarFixo">
+        <div class="chart-title" style="color:#a371f7">Fixo</div>
+        <div id="hmBarBodyFixo"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: FINANCEIRO -->
+  <div id="tab-financeiro" class="tab-panel">
+
+    <!-- KPIs FINANCEIROS -->
+    <div class="kpi-row" id="kpiFinRow" style="margin-bottom:20px"></div>
+
+    <!-- LINHA 1: MRR Ativo vs Perdido por cohort + Receita acumulada -->
+    <div class="grid2" style="margin-bottom:20px">
+      <div class="chart-container">
+        <div class="chart-title">MRR Ativo vs MRR Perdido por Cohort (R$)</div>
+        <svg id="chartMrrCohort" width="100%" height="260"></svg>
+      </div>
+      <div class="chart-container">
+        <div class="chart-title">MRR Perdido por Mês de Cancelamento (R$)</div>
+        <svg id="chartMrrPerdido" width="100%" height="260"></svg>
+      </div>
+    </div>
+
+    <!-- LINHA 2: LTV Real por produto + Life Time distribuição -->
+    <div class="grid2" style="margin-bottom:20px">
+      <div class="chart-container">
+        <div class="chart-title">LTV Real por Produto — clientes cancelados (ticket médio × life time médio)</div>
+        <div id="ltvProdList" style="padding:4px 0"></div>
+      </div>
+      <div class="chart-container">
+        <div class="chart-title">Cancelamentos Mensais — MRR Perdido + Life Time Médio (meses)</div>
+        <div id="churnFinList" style="padding:4px 0"></div>
+      </div>
+    </div>
+
+    <!-- TABELA MRR POR COHORT -->
+    <div class="section-title" style="margin-bottom:10px">Receita por Cohort — MRR Ativo, Perdido e Projeção</div>
+    <div class="table-wrap">
+      <table id="tblFinCohort">
+        <thead><tr>
+          <th>Cohort</th>
+          <th>Contratos</th>
+          <th>Ativos</th>
+          <th>Cancelados</th>
+          <th>MRR Ativo (R$)</th>
+          <th>MRR Perdido (R$)</th>
+          <th>% MRR Perdido</th>
+          <th>Ticket Ativo</th>
+          <th>Ticket Cancelado</th>
+          <th>Meses Ativo</th>
+          <th>Receita Gerada Est. (R$)</th>
+        </tr></thead>
+        <tbody id="tbodyFinCohort"></tbody>
+        <tfoot id="tfootFinCohort"></tfoot>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<div id="tooltip"></div>
+
+<script>
+// ============================================================
+// EMBEDDED DATA (from Força_de_Vendas.xlsx — base jan/2025–mai/2026)
+// ============================================================
+let COHORT_DATA = [{"cohort":"2025-01","total":1002,"canceladas":82,"ticket":90.54,"ativas":920,"pct_ativas":91.8,"mrr":83297.0},{"cohort":"2025-02","total":877,"canceladas":118,"ticket":83.01,"ativas":759,"pct_ativas":86.5,"mrr":63005.0},{"cohort":"2025-03","total":885,"canceladas":117,"ticket":80.14,"ativas":768,"pct_ativas":86.8,"mrr":61548.0},{"cohort":"2025-04","total":878,"canceladas":122,"ticket":73.44,"ativas":756,"pct_ativas":86.1,"mrr":55521.0},{"cohort":"2025-05","total":715,"canceladas":99,"ticket":77.44,"ativas":616,"pct_ativas":86.2,"mrr":47703.0},{"cohort":"2025-06","total":629,"canceladas":68,"ticket":68.1,"ativas":561,"pct_ativas":89.2,"mrr":38204.0},{"cohort":"2025-07","total":697,"canceladas":71,"ticket":70.88,"ativas":626,"pct_ativas":89.8,"mrr":44371.0},{"cohort":"2025-08","total":921,"canceladas":143,"ticket":56.61,"ativas":778,"pct_ativas":84.5,"mrr":44043.0},{"cohort":"2025-09","total":944,"canceladas":184,"ticket":68.99,"ativas":760,"pct_ativas":80.5,"mrr":52432.0},{"cohort":"2025-10","total":945,"canceladas":212,"ticket":68.39,"ativas":733,"pct_ativas":77.6,"mrr":50130.0},{"cohort":"2025-11","total":983,"canceladas":285,"ticket":68.88,"ativas":698,"pct_ativas":71.0,"mrr":48078.0},{"cohort":"2025-12","total":857,"canceladas":201,"ticket":77.16,"ativas":656,"pct_ativas":76.5,"mrr":50617.0},{"cohort":"2026-01","total":822,"canceladas":165,"ticket":72.3,"ativas":657,"pct_ativas":79.9,"mrr":47501.0},{"cohort":"2026-02","total":679,"canceladas":85,"ticket":78.36,"ativas":594,"pct_ativas":87.5,"mrr":46546.0},{"cohort":"2026-03","total":943,"canceladas":98,"ticket":77.5,"ativas":845,"pct_ativas":89.6,"mrr":65488.0},{"cohort":"2026-04","total":880,"canceladas":57,"ticket":81.99,"ativas":823,"pct_ativas":93.5,"mrr":67478.0},{"cohort":"2026-05","total":1039,"canceladas":33,"ticket":80.51,"ativas":1006,"pct_ativas":96.8,"mrr":80993.0}];
+
+let PROD_DATA = [{"cohort":"2025-01","Produto":"Internet","total":982,"canceladas":81,"ticket":93.73,"ativas":901,"pct_ativas":91.8},{"cohort":"2025-01","Produto":"Outros","total":20,"canceladas":1,"ticket":29.13,"ativas":19,"pct_ativas":95.0},{"cohort":"2025-02","Produto":"Internet","total":686,"canceladas":82,"ticket":98.67,"ativas":604,"pct_ativas":88.0},{"cohort":"2025-02","Produto":"Outros","total":2,"canceladas":0,"ticket":1.21,"ativas":2,"pct_ativas":100.0},{"cohort":"2025-02","Produto":"TV","total":189,"canceladas":36,"ticket":46.96,"ativas":153,"pct_ativas":81.0},{"cohort":"2025-03","Produto":"Fixo","total":1,"canceladas":0,"ticket":17.9,"ativas":1,"pct_ativas":100.0},{"cohort":"2025-03","Produto":"Internet","total":675,"canceladas":88,"ticket":97.99,"ativas":587,"pct_ativas":87.0},{"cohort":"2025-03","Produto":"TV","total":209,"canceladas":29,"ticket":47.32,"ativas":180,"pct_ativas":86.1},{"cohort":"2025-04","Produto":"Fixo","total":3,"canceladas":0,"ticket":36.57,"ativas":3,"pct_ativas":100.0},{"cohort":"2025-04","Produto":"Internet","total":673,"canceladas":87,"ticket":98.19,"ativas":586,"pct_ativas":87.1},{"cohort":"2025-04","Produto":"Outros","total":1,"canceladas":0,"ticket":0.63,"ativas":1,"pct_ativas":100.0},{"cohort":"2025-04","Produto":"TV","total":201,"canceladas":35,"ticket":48.72,"ativas":166,"pct_ativas":82.6},{"cohort":"2025-05","Produto":"Fixo","total":26,"canceladas":4,"ticket":38.36,"ativas":22,"pct_ativas":84.6},{"cohort":"2025-05","Produto":"Internet","total":548,"canceladas":71,"ticket":110.34,"ativas":477,"pct_ativas":87.0},{"cohort":"2025-05","Produto":"Outros","total":1,"canceladas":0,"ticket":0.18,"ativas":1,"pct_ativas":100.0},{"cohort":"2025-05","Produto":"TV","total":140,"canceladas":24,"ticket":49.72,"ativas":116,"pct_ativas":82.9},{"cohort":"2025-06","Produto":"Fixo","total":23,"canceladas":2,"ticket":37.29,"ativas":21,"pct_ativas":91.3},{"cohort":"2025-06","Produto":"Internet","total":456,"canceladas":49,"ticket":99.02,"ativas":407,"pct_ativas":89.3},{"cohort":"2025-06","Produto":"Outros","total":1,"canceladas":0,"ticket":0.19,"ativas":1,"pct_ativas":100.0},{"cohort":"2025-06","Produto":"TV","total":149,"canceladas":17,"ticket":48.44,"ativas":132,"pct_ativas":88.6},{"cohort":"2025-07","Produto":"Fixo","total":19,"canceladas":2,"ticket":41.48,"ativas":17,"pct_ativas":89.5},{"cohort":"2025-07","Produto":"Internet","total":527,"canceladas":59,"ticket":98.75,"ativas":468,"pct_ativas":88.8},{"cohort":"2025-07","Produto":"Móvel","total":3,"canceladas":0,"ticket":49.9,"ativas":3,"pct_ativas":100.0},{"cohort":"2025-07","Produto":"Outros","total":3,"canceladas":0,"ticket":1.46,"ativas":3,"pct_ativas":100.0},{"cohort":"2025-07","Produto":"TV","total":145,"canceladas":10,"ticket":49.05,"ativas":135,"pct_ativas":93.1},{"cohort":"2025-08","Produto":"Fixo","total":10,"canceladas":1,"ticket":33.9,"ativas":9,"pct_ativas":90.0},{"cohort":"2025-08","Produto":"Internet","total":471,"canceladas":79,"ticket":94.07,"ativas":392,"pct_ativas":83.2},{"cohort":"2025-08","Produto":"Móvel","total":329,"canceladas":38,"ticket":35.41,"ativas":291,"pct_ativas":88.4},{"cohort":"2025-08","Produto":"TV","total":111,"canceladas":25,"ticket":48.22,"ativas":86,"pct_ativas":77.5},{"cohort":"2025-09","Produto":"Fixo","total":17,"canceladas":4,"ticket":124.14,"ativas":13,"pct_ativas":76.5},{"cohort":"2025-09","Produto":"Internet","total":537,"canceladas":102,"ticket":94.44,"ativas":435,"pct_ativas":81.0},{"cohort":"2025-09","Produto":"Móvel","total":271,"canceladas":44,"ticket":36.82,"ativas":227,"pct_ativas":83.8},{"cohort":"2025-09","Produto":"Outros","total":2,"canceladas":0,"ticket":27.37,"ativas":2,"pct_ativas":100.0},{"cohort":"2025-09","Produto":"TV","total":117,"canceladas":34,"ticket":45.67,"ativas":83,"pct_ativas":70.9},{"cohort":"2025-10","Produto":"Fixo","total":14,"canceladas":0,"ticket":49.9,"ativas":14,"pct_ativas":100.0},{"cohort":"2025-10","Produto":"Internet","total":523,"canceladas":108,"ticket":94.19,"ativas":415,"pct_ativas":79.3},{"cohort":"2025-10","Produto":"Móvel","total":307,"canceladas":79,"ticket":42.35,"ativas":228,"pct_ativas":74.3},{"cohort":"2025-10","Produto":"TV","total":101,"canceladas":25,"ticket":46.95,"ativas":76,"pct_ativas":75.2},{"cohort":"2025-11","Produto":"Fixo","total":17,"canceladas":1,"ticket":42.25,"ativas":16,"pct_ativas":94.1},{"cohort":"2025-11","Produto":"Internet","total":484,"canceladas":103,"ticket":96.88,"ativas":381,"pct_ativas":78.7},{"cohort":"2025-11","Produto":"Móvel","total":394,"canceladas":160,"ticket":45.87,"ativas":234,"pct_ativas":59.4},{"cohort":"2025-11","Produto":"Outros","total":1,"canceladas":1,"ticket":2.86,"ativas":0,"pct_ativas":0.0},{"cohort":"2025-11","Produto":"TV","total":87,"canceladas":20,"ticket":49.11,"ativas":67,"pct_ativas":77.0},{"cohort":"2025-12","Produto":"Fixo","total":19,"canceladas":1,"ticket":37.79,"ativas":18,"pct_ativas":94.7},{"cohort":"2025-12","Produto":"Internet","total":540,"canceladas":67,"ticket":94.64,"ativas":473,"pct_ativas":87.6},{"cohort":"2025-12","Produto":"Móvel","total":216,"canceladas":116,"ticket":49.21,"ativas":100,"pct_ativas":46.3},{"cohort":"2025-12","Produto":"Outros","total":2,"canceladas":0,"ticket":37.13,"ativas":2,"pct_ativas":100.0},{"cohort":"2025-12","Produto":"TV","total":80,"canceladas":17,"ticket":47.46,"ativas":63,"pct_ativas":78.8},{"cohort":"2026-01","Produto":"Fixo","total":24,"canceladas":1,"ticket":38.23,"ativas":23,"pct_ativas":95.8},{"cohort":"2026-01","Produto":"Internet","total":495,"canceladas":63,"ticket":96.76,"ativas":432,"pct_ativas":87.3},{"cohort":"2026-01","Produto":"Móvel","total":181,"canceladas":79,"ticket":45.11,"ativas":102,"pct_ativas":56.4},{"cohort":"2026-01","Produto":"TV","total":122,"canceladas":22,"ticket":48.5,"ativas":100,"pct_ativas":82.0},{"cohort":"2026-02","Produto":"Fixo","total":9,"canceladas":0,"ticket":37.68,"ativas":9,"pct_ativas":100.0},{"cohort":"2026-02","Produto":"Internet","total":454,"canceladas":27,"ticket":93.7,"ativas":427,"pct_ativas":94.1},{"cohort":"2026-02","Produto":"Móvel","total":122,"canceladas":45,"ticket":47.11,"ativas":77,"pct_ativas":63.1},{"cohort":"2026-02","Produto":"TV","total":94,"canceladas":13,"ticket":48.73,"ativas":81,"pct_ativas":86.2},{"cohort":"2026-03","Produto":"Fixo","total":17,"canceladas":1,"ticket":51.55,"ativas":16,"pct_ativas":94.1},{"cohort":"2026-03","Produto":"Internet","total":561,"canceladas":13,"ticket":97.78,"ativas":548,"pct_ativas":97.7},{"cohort":"2026-03","Produto":"Móvel","total":218,"canceladas":80,"ticket":48.36,"ativas":138,"pct_ativas":63.3},{"cohort":"2026-03","Produto":"TV","total":147,"canceladas":4,"ticket":46.34,"ativas":143,"pct_ativas":97.3},{"cohort":"2026-04","Produto":"Fixo","total":17,"canceladas":0,"ticket":49.91,"ativas":17,"pct_ativas":100.0},{"cohort":"2026-04","Produto":"Internet","total":530,"canceladas":2,"ticket":102.67,"ativas":528,"pct_ativas":99.6},{"cohort":"2026-04","Produto":"Móvel","total":211,"canceladas":48,"ticket":50.88,"ativas":163,"pct_ativas":77.3},{"cohort":"2026-04","Produto":"TV","total":122,"canceladas":7,"ticket":50.45,"ativas":115,"pct_ativas":94.3},{"cohort":"2026-05","Produto":"Fixo","total":12,"canceladas":0,"ticket":49.92,"ativas":12,"pct_ativas":100.0},{"cohort":"2026-05","Produto":"Internet","total":423,"canceladas":4,"ticket":100.01,"ativas":419,"pct_ativas":99.1},{"cohort":"2026-05","Produto":"Móvel","total":300,"canceladas":18,"ticket":66.78,"ativas":282,"pct_ativas":94.0},{"cohort":"2026-05","Produto":"TV","total":93,"canceladas":2,"ticket":51.15,"ativas":91,"pct_ativas":97.8}];
+
+let CIDADE_DATA = [{"cohort": "2025-01", "Cidade": "Altair", "total": 13, "canceladas": 1, "ticket": 78.78, "ativas": 12, "pct_ativas": 92.3}, {"cohort": "2025-01", "Cidade": "Vista Alegre Do Alto", "total": 17, "canceladas": 0, "ticket": 96.1, "ativas": 17, "pct_ativas": 100.0}, {"cohort": "2025-01", "Cidade": "Taiúva", "total": 12, "canceladas": 1, "ticket": 84.93, "ativas": 11, "pct_ativas": 91.7}, {"cohort": "2025-01", "Cidade": "Tabapuã", "total": 48, "canceladas": 3, "ticket": 90.94, "ativas": 45, "pct_ativas": 93.8}, {"cohort": "2025-01", "Cidade": "Severínia", "total": 48, "canceladas": 3, "ticket": 88.62, "ativas": 45, "pct_ativas": 93.8}, {"cohort": "2025-01", "Cidade": "Paraíso", "total": 17, "canceladas": 1, "ticket": 175.79, "ativas": 16, "pct_ativas": 94.1}, {"cohort": "2025-01", "Cidade": "Palmares Paulista", "total": 18, "canceladas": 2, "ticket": 91.53, "ativas": 16, "pct_ativas": 88.9}, {"cohort": "2025-01", "Cidade": "Olímpia", "total": 157, "canceladas": 12, "ticket": 85.5, "ativas": 145, "pct_ativas": 92.4}, {"cohort": "2025-01", "Cidade": "Pirangi", "total": 11, "canceladas": 1, "ticket": 90.36, "ativas": 10, "pct_ativas": 90.9}, {"cohort": "2025-01", "Cidade": "Monte Azul Paulista", "total": 51, "canceladas": 6, "ticket": 83.59, "ativas": 45, "pct_ativas": 88.2}, {"cohort": "2025-01", "Cidade": "Guaraci", "total": 67, "canceladas": 7, "ticket": 83.5, "ativas": 60, "pct_ativas": 89.6}, {"cohort": "2025-01", "Cidade": "Colômbia", "total": 46, "canceladas": 9, "ticket": 83.3, "ativas": 37, "pct_ativas": 80.4}, {"cohort": "2025-01", "Cidade": "Cajobi", "total": 66, "canceladas": 5, "ticket": 70.97, "ativas": 61, "pct_ativas": 92.4}, {"cohort": "2025-01", "Cidade": "Bebedouro", "total": 109, "canceladas": 5, "ticket": 95.35, "ativas": 104, "pct_ativas": 95.4}, {"cohort": "2025-01", "Cidade": "Barretos", "total": 260, "canceladas": 23, "ticket": 97.5, "ativas": 237, "pct_ativas": 91.2}, {"cohort": "2025-01", "Cidade": "Novais", "total": 31, "canceladas": 1, "ticket": 82.12, "ativas": 30, "pct_ativas": 96.8}, {"cohort": "2025-02", "Cidade": "Palmares Paulista", "total": 10, "canceladas": 0, "ticket": 82.43, "ativas": 10, "pct_ativas": 100.0}, {"cohort": "2025-02", "Cidade": "Vista Alegre Do Alto", "total": 12, "canceladas": 2, "ticket": 78.01, "ativas": 10, "pct_ativas": 83.3}, {"cohort": "2025-02", "Cidade": "Taquaral", "total": 15, "canceladas": 3, "ticket": 75.27, "ativas": 12, "pct_ativas": 80.0}, {"cohort": "2025-02", "Cidade": "Taiúva", "total": 11, "canceladas": 2, "ticket": 67.88, "ativas": 9, "pct_ativas": 81.8}, {"cohort": "2025-02", "Cidade": "Tabapuã", "total": 36, "canceladas": 3, "ticket": 83.97, "ativas": 33, "pct_ativas": 91.7}, {"cohort": "2025-02", "Cidade": "Severínia", "total": 31, "canceladas": 2, "ticket": 77.34, "ativas": 29, "pct_ativas": 93.5}, {"cohort": "2025-02", "Cidade": "Paraíso", "total": 20, "canceladas": 2, "ticket": 58.43, "ativas": 18, "pct_ativas": 90.0}, {"cohort": "2025-02", "Cidade": "Olímpia", "total": 150, "canceladas": 22, "ticket": 85.27, "ativas": 128, "pct_ativas": 85.3}, {"cohort": "2025-02", "Cidade": "Pirangi", "total": 19, "canceladas": 4, "ticket": 75.65, "ativas": 15, "pct_ativas": 78.9}, {"cohort": "2025-02", "Cidade": "Monte Azul Paulista", "total": 58, "canceladas": 12, "ticket": 76.53, "ativas": 46, "pct_ativas": 79.3}, {"cohort": "2025-02", "Cidade": "Novais", "total": 10, "canceladas": 4, "ticket": 97.76, "ativas": 6, "pct_ativas": 60.0}, {"cohort": "2025-02", "Cidade": "Barretos", "total": 235, "canceladas": 31, "ticket": 89.96, "ativas": 204, "pct_ativas": 86.8}, {"cohort": "2025-02", "Cidade": "Bebedouro", "total": 118, "canceladas": 12, "ticket": 89.39, "ativas": 106, "pct_ativas": 89.8}, {"cohort": "2025-02", "Cidade": "Cajobi", "total": 36, "canceladas": 9, "ticket": 69.06, "ativas": 27, "pct_ativas": 75.0}, {"cohort": "2025-02", "Cidade": "Altair", "total": 10, "canceladas": 0, "ticket": 79.93, "ativas": 10, "pct_ativas": 100.0}, {"cohort": "2025-02", "Cidade": "Embaúba", "total": 11, "canceladas": 1, "ticket": 74.85, "ativas": 10, "pct_ativas": 90.9}, {"cohort": "2025-02", "Cidade": "Guaraci", "total": 47, "canceladas": 3, "ticket": 74.64, "ativas": 44, "pct_ativas": 93.6}, {"cohort": "2025-02", "Cidade": "Colômbia", "total": 31, "canceladas": 3, "ticket": 81.25, "ativas": 28, "pct_ativas": 90.3}, {"cohort": "2025-03", "Cidade": "Vista Alegre Do Alto", "total": 20, "canceladas": 1, "ticket": 79.39, "ativas": 19, "pct_ativas": 95.0}, {"cohort": "2025-03", "Cidade": "Taiúva", "total": 15, "canceladas": 0, "ticket": 60.53, "ativas": 15, "pct_ativas": 100.0}, {"cohort": "2025-03", "Cidade": "Tabapuã", "total": 26, "canceladas": 4, "ticket": 76.15, "ativas": 22, "pct_ativas": 84.6}, {"cohort": "2025-03", "Cidade": "Severínia", "total": 72, "canceladas": 10, "ticket": 75.56, "ativas": 62, "pct_ativas": 86.1}, {"cohort": "2025-03", "Cidade": "Pirangi", "total": 22, "canceladas": 3, "ticket": 76.92, "ativas": 19, "pct_ativas": 86.4}, {"cohort": "2025-03", "Cidade": "Paraíso", "total": 17, "canceladas": 0, "ticket": 70.26, "ativas": 17, "pct_ativas": 100.0}, {"cohort": "2025-03", "Cidade": "Onda Verde", "total": 11, "canceladas": 1, "ticket": 88.81, "ativas": 10, "pct_ativas": 90.9}, {"cohort": "2025-03", "Cidade": "Olímpia", "total": 135, "canceladas": 18, "ticket": 82.79, "ativas": 117, "pct_ativas": 86.7}, {"cohort": "2025-03", "Cidade": "Monte Azul Paulista", "total": 36, "canceladas": 5, "ticket": 73.55, "ativas": 31, "pct_ativas": 86.1}, {"cohort": "2025-03", "Cidade": "Guaraci", "total": 57, "canceladas": 5, "ticket": 74.64, "ativas": 52, "pct_ativas": 91.2}, {"cohort": "2025-03", "Cidade": "Colômbia", "total": 44, "canceladas": 6, "ticket": 82.94, "ativas": 38, "pct_ativas": 86.4}, {"cohort": "2025-03", "Cidade": "Cajobi", "total": 44, "canceladas": 6, "ticket": 71.33, "ativas": 38, "pct_ativas": 86.4}, {"cohort": "2025-03", "Cidade": "Bebedouro", "total": 119, "canceladas": 21, "ticket": 86.87, "ativas": 98, "pct_ativas": 82.4}, {"cohort": "2025-03", "Cidade": "Barretos", "total": 218, "canceladas": 30, "ticket": 81.78, "ativas": 188, "pct_ativas": 86.2}, {"cohort": "2025-03", "Cidade": "Altair", "total": 13, "canceladas": 0, "ticket": 91.27, "ativas": 13, "pct_ativas": 100.0}, {"cohort": "2025-03", "Cidade": "Novais", "total": 11, "canceladas": 1, "ticket": 81.5, "ativas": 10, "pct_ativas": 90.9}, {"cohort": "2025-04", "Cidade": "Olímpia", "total": 131, "canceladas": 25, "ticket": 71.89, "ativas": 106, "pct_ativas": 80.9}, {"cohort": "2025-04", "Cidade": "Vista Alegre Do Alto", "total": 15, "canceladas": 2, "ticket": 64.43, "ativas": 13, "pct_ativas": 86.7}, {"cohort": "2025-04", "Cidade": "Tabapuã", "total": 34, "canceladas": 1, "ticket": 73.22, "ativas": 33, "pct_ativas": 97.1}, {"cohort": "2025-04", "Cidade": "Severínia", "total": 63, "canceladas": 11, "ticket": 75.32, "ativas": 52, "pct_ativas": 82.5}, {"cohort": "2025-04", "Cidade": "Pirangi", "total": 15, "canceladas": 3, "ticket": 55.94, "ativas": 12, "pct_ativas": 80.0}, {"cohort": "2025-04", "Cidade": "Paraíso", "total": 16, "canceladas": 4, "ticket": 75.92, "ativas": 12, "pct_ativas": 75.0}, {"cohort": "2025-04", "Cidade": "Novais", "total": 21, "canceladas": 2, "ticket": 68.1, "ativas": 19, "pct_ativas": 90.5}, {"cohort": "2025-04", "Cidade": "Taiaçu", "total": 10, "canceladas": 1, "ticket": 52.54, "ativas": 9, "pct_ativas": 90.0}, {"cohort": "2025-04", "Cidade": "Guaraci", "total": 55, "canceladas": 6, "ticket": 71.14, "ativas": 49, "pct_ativas": 89.1}, {"cohort": "2025-04", "Cidade": "Colômbia", "total": 30, "canceladas": 5, "ticket": 64.54, "ativas": 25, "pct_ativas": 83.3}, {"cohort": "2025-04", "Cidade": "Cajobi", "total": 64, "canceladas": 11, "ticket": 71.88, "ativas": 53, "pct_ativas": 82.8}, {"cohort": "2025-04", "Cidade": "Bebedouro", "total": 157, "canceladas": 17, "ticket": 76.99, "ativas": 140, "pct_ativas": 89.2}, {"cohort": "2025-04", "Cidade": "Barretos", "total": 186, "canceladas": 21, "ticket": 81.88, "ativas": 165, "pct_ativas": 88.7}, {"cohort": "2025-04", "Cidade": "Monte Azul Paulista", "total": 36, "canceladas": 6, "ticket": 65.55, "ativas": 30, "pct_ativas": 83.3}, {"cohort": "2025-04", "Cidade": "Altair", "total": 16, "canceladas": 4, "ticket": 66.82, "ativas": 12, "pct_ativas": 75.0}, {"cohort": "2025-05", "Cidade": "Taiaçu", "total": 10, "canceladas": 4, "ticket": 59.44, "ativas": 6, "pct_ativas": 60.0}, {"cohort": "2025-05", "Cidade": "Tabapuã", "total": 45, "canceladas": 5, "ticket": 66.75, "ativas": 40, "pct_ativas": 88.9}, {"cohort": "2025-05", "Cidade": "Severínia", "total": 42, "canceladas": 2, "ticket": 71.97, "ativas": 40, "pct_ativas": 95.2}, {"cohort": "2025-05", "Cidade": "Olímpia", "total": 150, "canceladas": 18, "ticket": 111.68, "ativas": 132, "pct_ativas": 88.0}, {"cohort": "2025-05", "Cidade": "Novais", "total": 11, "canceladas": 0, "ticket": 67.79, "ativas": 11, "pct_ativas": 100.0}, {"cohort": "2025-05", "Cidade": "Monte Azul Paulista", "total": 42, "canceladas": 4, "ticket": 76.52, "ativas": 38, "pct_ativas": 90.5}, {"cohort": "2025-05", "Cidade": "Vista Alegre Do Alto", "total": 14, "canceladas": 4, "ticket": 73.79, "ativas": 10, "pct_ativas": 71.4}, {"cohort": "2025-05", "Cidade": "Colômbia", "total": 25, "canceladas": 5, "ticket": 64.59, "ativas": 20, "pct_ativas": 80.0}, {"cohort": "2025-05", "Cidade": "Cajobi", "total": 34, "canceladas": 6, "ticket": 51.19, "ativas": 28, "pct_ativas": 82.4}, {"cohort": "2025-05", "Cidade": "Bebedouro", "total": 111, "canceladas": 12, "ticket": 73.01, "ativas": 99, "pct_ativas": 89.2}, {"cohort": "2025-05", "Cidade": "Barretos", "total": 123, "canceladas": 26, "ticket": 74.12, "ativas": 97, "pct_ativas": 78.9}, {"cohort": "2025-05", "Cidade": "Altair", "total": 11, "canceladas": 2, "ticket": 51.25, "ativas": 9, "pct_ativas": 81.8}, {"cohort": "2025-05", "Cidade": "Guaraci", "total": 51, "canceladas": 7, "ticket": 63.9, "ativas": 44, "pct_ativas": 86.3}, {"cohort": "2025-06", "Cidade": "Vista Alegre Do Alto", "total": 15, "canceladas": 4, "ticket": 67.34, "ativas": 11, "pct_ativas": 73.3}, {"cohort": "2025-06", "Cidade": "Tabapuã", "total": 24, "canceladas": 3, "ticket": 64.99, "ativas": 21, "pct_ativas": 87.5}, {"cohort": "2025-06", "Cidade": "Severínia", "total": 35, "canceladas": 3, "ticket": 69.69, "ativas": 32, "pct_ativas": 91.4}, {"cohort": "2025-06", "Cidade": "Pirangi", "total": 16, "canceladas": 2, "ticket": 71.78, "ativas": 14, "pct_ativas": 87.5}, {"cohort": "2025-06", "Cidade": "Onda Verde", "total": 11, "canceladas": 0, "ticket": 64.46, "ativas": 11, "pct_ativas": 100.0}, {"cohort": "2025-06", "Cidade": "Olímpia", "total": 147, "canceladas": 18, "ticket": 70.57, "ativas": 129, "pct_ativas": 87.8}, {"cohort": "2025-06", "Cidade": "Guaraci", "total": 30, "canceladas": 3, "ticket": 52.76, "ativas": 27, "pct_ativas": 90.0}, {"cohort": "2025-06", "Cidade": "Colômbia", "total": 23, "canceladas": 1, "ticket": 58.04, "ativas": 22, "pct_ativas": 95.7}, {"cohort": "2025-06", "Cidade": "Cajobi", "total": 50, "canceladas": 3, "ticket": 61.79, "ativas": 47, "pct_ativas": 94.0}, {"cohort": "2025-06", "Cidade": "Bebedouro", "total": 97, "canceladas": 10, "ticket": 88.35, "ativas": 87, "pct_ativas": 89.7}, {"cohort": "2025-06", "Cidade": "Barretos", "total": 108, "canceladas": 14, "ticket": 69.71, "ativas": 94, "pct_ativas": 87.0}, {"cohort": "2025-06", "Cidade": "Monte Azul Paulista", "total": 30, "canceladas": 2, "ticket": 57.58, "ativas": 28, "pct_ativas": 93.3}, {"cohort": "2025-07", "Cidade": "Olímpia", "total": 152, "canceladas": 12, "ticket": 81.64, "ativas": 140, "pct_ativas": 92.1}, {"cohort": "2025-07", "Cidade": "Tabapuã", "total": 36, "canceladas": 2, "ticket": 59.69, "ativas": 34, "pct_ativas": 94.4}, {"cohort": "2025-07", "Cidade": "Severínia", "total": 44, "canceladas": 7, "ticket": 75.65, "ativas": 37, "pct_ativas": 84.1}, {"cohort": "2025-07", "Cidade": "Vista Alegre Do Alto", "total": 12, "canceladas": 3, "ticket": 59.21, "ativas": 9, "pct_ativas": 75.0}, {"cohort": "2025-07", "Cidade": "Pirangi", "total": 12, "canceladas": 1, "ticket": 53.72, "ativas": 11, "pct_ativas": 91.7}, {"cohort": "2025-07", "Cidade": "Paraíso", "total": 11, "canceladas": 0, "ticket": 64.74, "ativas": 11, "pct_ativas": 100.0}, {"cohort": "2025-07", "Cidade": "Novais", "total": 11, "canceladas": 1, "ticket": 49.72, "ativas": 10, "pct_ativas": 90.9}, {"cohort": "2025-07", "Cidade": "Cajobi", "total": 40, "canceladas": 3, "ticket": 69.41, "ativas": 37, "pct_ativas": 92.5}, {"cohort": "2025-07", "Cidade": "Guaraci", "total": 31, "canceladas": 3, "ticket": 60.33, "ativas": 28, "pct_ativas": 90.3}, {"cohort": "2025-07", "Cidade": "Embaúba", "total": 16, "canceladas": 2, "ticket": 73.66, "ativas": 14, "pct_ativas": 87.5}, {"cohort": "2025-07", "Cidade": "Colômbia", "total": 28, "canceladas": 2, "ticket": 57.44, "ativas": 26, "pct_ativas": 92.9}, {"cohort": "2025-07", "Cidade": "Bebedouro", "total": 103, "canceladas": 15, "ticket": 78.76, "ativas": 88, "pct_ativas": 85.4}, {"cohort": "2025-07", "Cidade": "Barretos", "total": 126, "canceladas": 12, "ticket": 71.6, "ativas": 114, "pct_ativas": 90.5}, {"cohort": "2025-07", "Cidade": "Monte Azul Paulista", "total": 35, "canceladas": 3, "ticket": 55.33, "ativas": 32, "pct_ativas": 91.4}, {"cohort": "2025-08", "Cidade": "Vista Alegre Do Alto", "total": 31, "canceladas": 5, "ticket": 47.45, "ativas": 26, "pct_ativas": 83.9}, {"cohort": "2025-08", "Cidade": "Taiúva", "total": 10, "canceladas": 2, "ticket": 59.5, "ativas": 8, "pct_ativas": 80.0}, {"cohort": "2025-08", "Cidade": "Taiaçu", "total": 13, "canceladas": 7, "ticket": 55.49, "ativas": 6, "pct_ativas": 46.2}, {"cohort": "2025-08", "Cidade": "Tabapuã", "total": 35, "canceladas": 2, "ticket": 49.52, "ativas": 33, "pct_ativas": 94.3}, {"cohort": "2025-08", "Cidade": "Severínia", "total": 36, "canceladas": 11, "ticket": 52.28, "ativas": 25, "pct_ativas": 69.4}, {"cohort": "2025-08", "Cidade": "Pirangi", "total": 13, "canceladas": 2, "ticket": 45.14, "ativas": 11, "pct_ativas": 84.6}, {"cohort": "2025-08", "Cidade": "Olímpia", "total": 169, "canceladas": 27, "ticket": 54.72, "ativas": 142, "pct_ativas": 84.0}, {"cohort": "2025-08", "Cidade": "Paraíso", "total": 19, "canceladas": 4, "ticket": 37.94, "ativas": 15, "pct_ativas": 78.9}, {"cohort": "2025-08", "Cidade": "Monte Azul Paulista", "total": 74, "canceladas": 7, "ticket": 64.92, "ativas": 67, "pct_ativas": 90.5}, {"cohort": "2025-08", "Cidade": "Guaraci", "total": 28, "canceladas": 3, "ticket": 54.78, "ativas": 25, "pct_ativas": 89.3}, {"cohort": "2025-08", "Cidade": "Colômbia", "total": 26, "canceladas": 5, "ticket": 54.85, "ativas": 21, "pct_ativas": 80.8}, {"cohort": "2025-08", "Cidade": "Cajobi", "total": 119, "canceladas": 10, "ticket": 45.12, "ativas": 109, "pct_ativas": 91.6}, {"cohort": "2025-08", "Cidade": "Bebedouro", "total": 143, "canceladas": 26, "ticket": 64.57, "ativas": 117, "pct_ativas": 81.8}, {"cohort": "2025-08", "Cidade": "Barretos", "total": 161, "canceladas": 26, "ticket": 64.8, "ativas": 135, "pct_ativas": 83.9}, {"cohort": "2025-08", "Cidade": "Novais", "total": 13, "canceladas": 3, "ticket": 61.61, "ativas": 10, "pct_ativas": 76.9}, {"cohort": "2025-09", "Cidade": "Paraíso", "total": 18, "canceladas": 1, "ticket": 55.96, "ativas": 17, "pct_ativas": 94.4}, {"cohort": "2025-09", "Cidade": "Vista Alegre Do Alto", "total": 23, "canceladas": 5, "ticket": 64.3, "ativas": 18, "pct_ativas": 78.3}, {"cohort": "2025-09", "Cidade": "Taiúva", "total": 15, "canceladas": 2, "ticket": 52.66, "ativas": 13, "pct_ativas": 86.7}, {"cohort": "2025-09", "Cidade": "Taiaçu", "total": 14, "canceladas": 5, "ticket": 77.79, "ativas": 9, "pct_ativas": 64.3}, {"cohort": "2025-09", "Cidade": "Tabapuã", "total": 40, "canceladas": 4, "ticket": 76.1, "ativas": 36, "pct_ativas": 90.0}, {"cohort": "2025-09", "Cidade": "Severínia", "total": 60, "canceladas": 12, "ticket": 66.51, "ativas": 48, "pct_ativas": 80.0}, {"cohort": "2025-09", "Cidade": "Pirangi", "total": 16, "canceladas": 5, "ticket": 58.82, "ativas": 11, "pct_ativas": 68.8}, {"cohort": "2025-09", "Cidade": "Olímpia", "total": 158, "canceladas": 19, "ticket": 56.27, "ativas": 139, "pct_ativas": 88.0}, {"cohort": "2025-09", "Cidade": "Colômbia", "total": 16, "canceladas": 3, "ticket": 76.92, "ativas": 13, "pct_ativas": 81.2}, {"cohort": "2025-09", "Cidade": "Monte Azul Paulista", "total": 55, "canceladas": 6, "ticket": 109.72, "ativas": 49, "pct_ativas": 89.1}, {"cohort": "2025-09", "Cidade": "Guaraci", "total": 41, "canceladas": 3, "ticket": 69.77, "ativas": 38, "pct_ativas": 92.7}, {"cohort": "2025-09", "Cidade": "Novais", "total": 34, "canceladas": 2, "ticket": 57.81, "ativas": 32, "pct_ativas": 94.1}, {"cohort": "2025-09", "Cidade": "Cajobi", "total": 68, "canceladas": 11, "ticket": 48.92, "ativas": 57, "pct_ativas": 83.8}, {"cohort": "2025-09", "Cidade": "Bebedouro", "total": 138, "canceladas": 19, "ticket": 78.59, "ativas": 119, "pct_ativas": 86.2}, {"cohort": "2025-09", "Cidade": "Barretos", "total": 214, "canceladas": 82, "ticket": 74.25, "ativas": 132, "pct_ativas": 61.7}, {"cohort": "2025-09", "Cidade": "Altair", "total": 16, "canceladas": 4, "ticket": 74.24, "ativas": 12, "pct_ativas": 75.0}, {"cohort": "2025-10", "Cidade": "Vista Alegre Do Alto", "total": 21, "canceladas": 1, "ticket": 61.7, "ativas": 20, "pct_ativas": 95.2}, {"cohort": "2025-10", "Cidade": "Tabapuã", "total": 26, "canceladas": 3, "ticket": 69.37, "ativas": 23, "pct_ativas": 88.5}, {"cohort": "2025-10", "Cidade": "Severínia", "total": 52, "canceladas": 8, "ticket": 73.49, "ativas": 44, "pct_ativas": 84.6}, {"cohort": "2025-10", "Cidade": "Pirangi", "total": 14, "canceladas": 5, "ticket": 65.84, "ativas": 9, "pct_ativas": 64.3}, {"cohort": "2025-10", "Cidade": "Paraíso", "total": 17, "canceladas": 3, "ticket": 60.73, "ativas": 14, "pct_ativas": 82.4}, {"cohort": "2025-10", "Cidade": "Olímpia", "total": 176, "canceladas": 33, "ticket": 71.54, "ativas": 143, "pct_ativas": 81.2}, {"cohort": "2025-10", "Cidade": "Monte Azul Paulista", "total": 70, "canceladas": 7, "ticket": 73.7, "ativas": 63, "pct_ativas": 90.0}, {"cohort": "2025-10", "Cidade": "Guaraci", "total": 30, "canceladas": 3, "ticket": 67.86, "ativas": 27, "pct_ativas": 90.0}, {"cohort": "2025-10", "Cidade": "Colômbia", "total": 20, "canceladas": 4, "ticket": 81.3, "ativas": 16, "pct_ativas": 80.0}, {"cohort": "2025-10", "Cidade": "Cajobi", "total": 55, "canceladas": 8, "ticket": 53.86, "ativas": 47, "pct_ativas": 85.5}, {"cohort": "2025-10", "Cidade": "Bebedouro", "total": 172, "canceladas": 39, "ticket": 70.38, "ativas": 133, "pct_ativas": 77.3}, {"cohort": "2025-10", "Cidade": "Barretos", "total": 244, "canceladas": 89, "ticket": 64.94, "ativas": 155, "pct_ativas": 63.5}, {"cohort": "2025-10", "Cidade": "Altair", "total": 10, "canceladas": 2, "ticket": 80.84, "ativas": 8, "pct_ativas": 80.0}, {"cohort": "2025-11", "Cidade": "Vista Alegre Do Alto", "total": 16, "canceladas": 3, "ticket": 87.09, "ativas": 13, "pct_ativas": 81.2}, {"cohort": "2025-11", "Cidade": "Taquaral", "total": 19, "canceladas": 6, "ticket": 53.49, "ativas": 13, "pct_ativas": 68.4}, {"cohort": "2025-11", "Cidade": "Taiaçu", "total": 12, "canceladas": 3, "ticket": 75.26, "ativas": 9, "pct_ativas": 75.0}, {"cohort": "2025-11", "Cidade": "Tabapuã", "total": 39, "canceladas": 10, "ticket": 59.14, "ativas": 29, "pct_ativas": 74.4}, {"cohort": "2025-11", "Cidade": "Severínia", "total": 57, "canceladas": 18, "ticket": 72.07, "ativas": 39, "pct_ativas": 68.4}, {"cohort": "2025-11", "Cidade": "Pirangi", "total": 16, "canceladas": 2, "ticket": 68.14, "ativas": 14, "pct_ativas": 87.5}, {"cohort": "2025-11", "Cidade": "Paraíso", "total": 12, "canceladas": 0, "ticket": 53.76, "ativas": 12, "pct_ativas": 100.0}, {"cohort": "2025-11", "Cidade": "Olímpia", "total": 146, "canceladas": 21, "ticket": 70.46, "ativas": 125, "pct_ativas": 85.6}, {"cohort": "2025-11", "Cidade": "Novais", "total": 13, "canceladas": 4, "ticket": 71.68, "ativas": 9, "pct_ativas": 69.2}, {"cohort": "2025-11", "Cidade": "Monte Azul Paulista", "total": 28, "canceladas": 10, "ticket": 78.08, "ativas": 18, "pct_ativas": 64.3}, {"cohort": "2025-11", "Cidade": "Guaraci", "total": 33, "canceladas": 1, "ticket": 69.68, "ativas": 32, "pct_ativas": 97.0}, {"cohort": "2025-11", "Cidade": "Embaúba", "total": 12, "canceladas": 2, "ticket": 65.36, "ativas": 10, "pct_ativas": 83.3}, {"cohort": "2025-11", "Cidade": "Colômbia", "total": 25, "canceladas": 2, "ticket": 63.69, "ativas": 23, "pct_ativas": 92.0}, {"cohort": "2025-11", "Cidade": "Cajobi", "total": 53, "canceladas": 8, "ticket": 69.29, "ativas": 45, "pct_ativas": 84.9}, {"cohort": "2025-11", "Cidade": "Bebedouro", "total": 186, "canceladas": 52, "ticket": 72.74, "ativas": 134, "pct_ativas": 72.0}, {"cohort": "2025-11", "Cidade": "Barretos", "total": 285, "canceladas": 132, "ticket": 67.06, "ativas": 153, "pct_ativas": 53.7}, {"cohort": "2025-12", "Cidade": "Vista Alegre Do Alto", "total": 12, "canceladas": 0, "ticket": 117.42, "ativas": 12, "pct_ativas": 100.0}, {"cohort": "2025-12", "Cidade": "Taquaral", "total": 15, "canceladas": 3, "ticket": 60.44, "ativas": 12, "pct_ativas": 80.0}, {"cohort": "2025-12", "Cidade": "Tabapuã", "total": 18, "canceladas": 1, "ticket": 80.13, "ativas": 17, "pct_ativas": 94.4}, {"cohort": "2025-12", "Cidade": "Severínia", "total": 94, "canceladas": 11, "ticket": 66.65, "ativas": 83, "pct_ativas": 88.3}, {"cohort": "2025-12", "Cidade": "Pirangi", "total": 13, "canceladas": 2, "ticket": 88.68, "ativas": 11, "pct_ativas": 84.6}, {"cohort": "2025-12", "Cidade": "Olímpia", "total": 169, "canceladas": 30, "ticket": 80.01, "ativas": 139, "pct_ativas": 82.2}, {"cohort": "2025-12", "Cidade": "Monte Azul Paulista", "total": 43, "canceladas": 2, "ticket": 84.71, "ativas": 41, "pct_ativas": 95.3}, {"cohort": "2025-12", "Cidade": "Guaraci", "total": 36, "canceladas": 1, "ticket": 87.85, "ativas": 35, "pct_ativas": 97.2}, {"cohort": "2025-12", "Cidade": "Colômbia", "total": 24, "canceladas": 9, "ticket": 68.93, "ativas": 15, "pct_ativas": 62.5}, {"cohort": "2025-12", "Cidade": "Cajobi", "total": 40, "canceladas": 3, "ticket": 77.49, "ativas": 37, "pct_ativas": 92.5}, {"cohort": "2025-12", "Cidade": "Bebedouro", "total": 166, "canceladas": 47, "ticket": 79.55, "ativas": 119, "pct_ativas": 71.7}, {"cohort": "2025-12", "Cidade": "Barretos", "total": 173, "canceladas": 75, "ticket": 72.14, "ativas": 98, "pct_ativas": 56.6}, {"cohort": "2025-12", "Cidade": "Novais", "total": 19, "canceladas": 4, "ticket": 85.12, "ativas": 15, "pct_ativas": 78.9}, {"cohort": "2026-01", "Cidade": "Olímpia", "total": 147, "canceladas": 21, "ticket": 69.41, "ativas": 126, "pct_ativas": 85.7}, {"cohort": "2026-01", "Cidade": "Tabapuã", "total": 22, "canceladas": 3, "ticket": 79.54, "ativas": 19, "pct_ativas": 86.4}, {"cohort": "2026-01", "Cidade": "Severínia", "total": 52, "canceladas": 17, "ticket": 68.42, "ativas": 35, "pct_ativas": 67.3}, {"cohort": "2026-01", "Cidade": "Taiaçu", "total": 16, "canceladas": 5, "ticket": 69.32, "ativas": 11, "pct_ativas": 68.8}, {"cohort": "2026-01", "Cidade": "Paraíso", "total": 10, "canceladas": 3, "ticket": 68.56, "ativas": 7, "pct_ativas": 70.0}, {"cohort": "2026-01", "Cidade": "Novais", "total": 20, "canceladas": 3, "ticket": 79.86, "ativas": 17, "pct_ativas": 85.0}, {"cohort": "2026-01", "Cidade": "Pirangi", "total": 17, "canceladas": 5, "ticket": 82.27, "ativas": 12, "pct_ativas": 70.6}, {"cohort": "2026-01", "Cidade": "Guaraci", "total": 50, "canceladas": 11, "ticket": 67.95, "ativas": 39, "pct_ativas": 78.0}, {"cohort": "2026-01", "Cidade": "Colômbia", "total": 33, "canceladas": 8, "ticket": 55.91, "ativas": 25, "pct_ativas": 75.8}, {"cohort": "2026-01", "Cidade": "Cajobi", "total": 40, "canceladas": 7, "ticket": 74.06, "ativas": 33, "pct_ativas": 82.5}, {"cohort": "2026-01", "Cidade": "Bebedouro", "total": 164, "canceladas": 21, "ticket": 75.68, "ativas": 143, "pct_ativas": 87.2}, {"cohort": "2026-01", "Cidade": "Barretos", "total": 163, "canceladas": 45, "ticket": 79.41, "ativas": 118, "pct_ativas": 72.4}, {"cohort": "2026-01", "Cidade": "Altair", "total": 10, "canceladas": 0, "ticket": 72.2, "ativas": 10, "pct_ativas": 100.0}, {"cohort": "2026-01", "Cidade": "Monte Azul Paulista", "total": 39, "canceladas": 7, "ticket": 69.2, "ativas": 32, "pct_ativas": 82.1}, {"cohort": "2026-02", "Cidade": "Taiúva", "total": 16, "canceladas": 3, "ticket": 60.54, "ativas": 13, "pct_ativas": 81.2}, {"cohort": "2026-02", "Cidade": "Tabapuã", "total": 21, "canceladas": 1, "ticket": 73.39, "ativas": 20, "pct_ativas": 95.2}, {"cohort": "2026-02", "Cidade": "Severínia", "total": 57, "canceladas": 12, "ticket": 74.86, "ativas": 45, "pct_ativas": 78.9}, {"cohort": "2026-02", "Cidade": "Pirangi", "total": 29, "canceladas": 1, "ticket": 78.84, "ativas": 28, "pct_ativas": 96.6}, {"cohort": "2026-02", "Cidade": "Olímpia", "total": 112, "canceladas": 10, "ticket": 81.8, "ativas": 102, "pct_ativas": 91.1}, {"cohort": "2026-02", "Cidade": "Novais", "total": 24, "canceladas": 1, "ticket": 78.66, "ativas": 23, "pct_ativas": 95.8}, {"cohort": "2026-02", "Cidade": "Monte Azul Paulista", "total": 29, "canceladas": 2, "ticket": 80.02, "ativas": 27, "pct_ativas": 93.1}, {"cohort": "2026-02", "Cidade": "Guaraci", "total": 32, "canceladas": 2, "ticket": 83.87, "ativas": 30, "pct_ativas": 93.8}, {"cohort": "2026-02", "Cidade": "Embaúba", "total": 10, "canceladas": 1, "ticket": 67.31, "ativas": 9, "pct_ativas": 90.0}, {"cohort": "2026-02", "Cidade": "Colômbia", "total": 38, "canceladas": 3, "ticket": 80.86, "ativas": 35, "pct_ativas": 92.1}, {"cohort": "2026-02", "Cidade": "Cajobi", "total": 40, "canceladas": 7, "ticket": 70.57, "ativas": 33, "pct_ativas": 82.5}, {"cohort": "2026-02", "Cidade": "Bebedouro", "total": 95, "canceladas": 10, "ticket": 81.43, "ativas": 85, "pct_ativas": 89.5}, {"cohort": "2026-02", "Cidade": "Barretos", "total": 121, "canceladas": 19, "ticket": 80.47, "ativas": 102, "pct_ativas": 84.3}, {"cohort": "2026-03", "Cidade": "Taiaçu", "total": 30, "canceladas": 3, "ticket": 67.91, "ativas": 27, "pct_ativas": 90.0}, {"cohort": "2026-03", "Cidade": "Tabapuã", "total": 24, "canceladas": 1, "ticket": 83.7, "ativas": 23, "pct_ativas": 95.8}, {"cohort": "2026-03", "Cidade": "Vista Alegre Do Alto", "total": 20, "canceladas": 3, "ticket": 78.01, "ativas": 17, "pct_ativas": 85.0}, {"cohort": "2026-03", "Cidade": "Pirangi", "total": 33, "canceladas": 4, "ticket": 65.61, "ativas": 29, "pct_ativas": 87.9}, {"cohort": "2026-03", "Cidade": "Onda Verde", "total": 14, "canceladas": 0, "ticket": 93.47, "ativas": 14, "pct_ativas": 100.0}, {"cohort": "2026-03", "Cidade": "Olímpia", "total": 163, "canceladas": 19, "ticket": 76.62, "ativas": 144, "pct_ativas": 88.3}, {"cohort": "2026-03", "Cidade": "Monte Azul Paulista", "total": 48, "canceladas": 3, "ticket": 84.33, "ativas": 45, "pct_ativas": 93.8}, {"cohort": "2026-03", "Cidade": "Severínia", "total": 73, "canceladas": 8, "ticket": 72.67, "ativas": 65, "pct_ativas": 89.0}, {"cohort": "2026-03", "Cidade": "Embaúba", "total": 10, "canceladas": 6, "ticket": 69.41, "ativas": 4, "pct_ativas": 40.0}, {"cohort": "2026-03", "Cidade": "Colômbia", "total": 26, "canceladas": 3, "ticket": 81.98, "ativas": 23, "pct_ativas": 88.5}, {"cohort": "2026-03", "Cidade": "Cajobi", "total": 48, "canceladas": 8, "ticket": 73.13, "ativas": 40, "pct_ativas": 83.3}, {"cohort": "2026-03", "Cidade": "Bebedouro", "total": 146, "canceladas": 13, "ticket": 79.76, "ativas": 133, "pct_ativas": 91.1}, {"cohort": "2026-03", "Cidade": "Barretos", "total": 237, "canceladas": 23, "ticket": 78.54, "ativas": 214, "pct_ativas": 90.3}, {"cohort": "2026-03", "Cidade": "Altair", "total": 15, "canceladas": 0, "ticket": 78.99, "ativas": 15, "pct_ativas": 100.0}, {"cohort": "2026-03", "Cidade": "Guaraci", "total": 27, "canceladas": 2, "ticket": 79.17, "ativas": 25, "pct_ativas": 92.6}, {"cohort": "2026-04", "Cidade": "Vista Alegre Do Alto", "total": 26, "canceladas": 4, "ticket": 63.56, "ativas": 22, "pct_ativas": 84.6}, {"cohort": "2026-04", "Cidade": "Taiúva", "total": 14, "canceladas": 0, "ticket": 63.55, "ativas": 14, "pct_ativas": 100.0}, {"cohort": "2026-04", "Cidade": "Taiaçu", "total": 13, "canceladas": 1, "ticket": 77.62, "ativas": 12, "pct_ativas": 92.3}, {"cohort": "2026-04", "Cidade": "Severínia", "total": 60, "canceladas": 6, "ticket": 82.46, "ativas": 54, "pct_ativas": 90.0}, {"cohort": "2026-04", "Cidade": "Pirangi", "total": 13, "canceladas": 0, "ticket": 87.29, "ativas": 13, "pct_ativas": 100.0}, {"cohort": "2026-04", "Cidade": "Olímpia", "total": 147, "canceladas": 12, "ticket": 84.69, "ativas": 135, "pct_ativas": 91.8}, {"cohort": "2026-04", "Cidade": "Tabapuã", "total": 19, "canceladas": 1, "ticket": 79.32, "ativas": 18, "pct_ativas": 94.7}, {"cohort": "2026-04", "Cidade": "Monte Azul Paulista", "total": 30, "canceladas": 3, "ticket": 78.49, "ativas": 27, "pct_ativas": 90.0}, {"cohort": "2026-04", "Cidade": "Guaraci", "total": 41, "canceladas": 3, "ticket": 79.35, "ativas": 38, "pct_ativas": 92.7}, {"cohort": "2026-04", "Cidade": "Colômbia", "total": 25, "canceladas": 2, "ticket": 77.0, "ativas": 23, "pct_ativas": 92.0}, {"cohort": "2026-04", "Cidade": "Cajobi", "total": 32, "canceladas": 1, "ticket": 87.92, "ativas": 31, "pct_ativas": 96.9}, {"cohort": "2026-04", "Cidade": "Bebedouro", "total": 151, "canceladas": 8, "ticket": 91.17, "ativas": 143, "pct_ativas": 94.7}, {"cohort": "2026-04", "Cidade": "Barretos", "total": 250, "canceladas": 10, "ticket": 80.24, "ativas": 240, "pct_ativas": 96.0}, {"cohort": "2026-04", "Cidade": "Novais", "total": 14, "canceladas": 3, "ticket": 67.77, "ativas": 11, "pct_ativas": 78.6}, {"cohort": "2026-05", "Cidade": "Tabapuã", "total": 35, "canceladas": 1, "ticket": 74.58, "ativas": 34, "pct_ativas": 97.1}, {"cohort": "2026-05", "Cidade": "Severínia", "total": 38, "canceladas": 0, "ticket": 82.81, "ativas": 38, "pct_ativas": 100.0}, {"cohort": "2026-05", "Cidade": "Pirangi", "total": 24, "canceladas": 2, "ticket": 84.64, "ativas": 22, "pct_ativas": 91.7}, {"cohort": "2026-05", "Cidade": "Paraíso", "total": 21, "canceladas": 3, "ticket": 66.29, "ativas": 18, "pct_ativas": 85.7}, {"cohort": "2026-05", "Cidade": "Olímpia", "total": 183, "canceladas": 2, "ticket": 84.76, "ativas": 181, "pct_ativas": 98.9}, {"cohort": "2026-05", "Cidade": "Novais", "total": 26, "canceladas": 0, "ticket": 76.0, "ativas": 26, "pct_ativas": 100.0}, {"cohort": "2026-05", "Cidade": "Colômbia", "total": 34, "canceladas": 3, "ticket": 73.53, "ativas": 31, "pct_ativas": 91.2}, {"cohort": "2026-05", "Cidade": "Guaraci", "total": 23, "canceladas": 1, "ticket": 75.65, "ativas": 22, "pct_ativas": 95.7}, {"cohort": "2026-05", "Cidade": "Cajobi", "total": 36, "canceladas": 1, "ticket": 75.43, "ativas": 35, "pct_ativas": 97.2}, {"cohort": "2026-05", "Cidade": "Bebedouro", "total": 132, "canceladas": 2, "ticket": 85.12, "ativas": 130, "pct_ativas": 98.5}, {"cohort": "2026-05", "Cidade": "Barretos", "total": 359, "canceladas": 11, "ticket": 79.82, "ativas": 348, "pct_ativas": 96.9}, {"cohort": "2026-05", "Cidade": "Taiúva", "total": 13, "canceladas": 3, "ticket": 78.21, "ativas": 10, "pct_ativas": 76.9}, {"cohort": "2026-05", "Cidade": "Monte Azul Paulista", "total": 45, "canceladas": 1, "ticket": 83.85, "ativas": 44, "pct_ativas": 97.8}, {"cohort": "2026-05", "Cidade": "Vista Alegre Do Alto", "total": 24, "canceladas": 1, "ticket": 80.9, "ativas": 23, "pct_ativas": 95.8}];
+
+let CHURN_MENSAL = [{"mes_cancel":"2026-01","cancelamentos":760},{"mes_cancel":"2026-02","cancelamentos":619},{"mes_cancel":"2026-03","cancelamentos":1008},{"mes_cancel":"2026-04","cancelamentos":846},{"mes_cancel":"2026-05","cancelamentos":854}];
+
+let CHURN_PROD = [{"mes_cancel":"2026-01","Produto":"Fixo","cancelamentos":4},{"mes_cancel":"2026-01","Produto":"Internet","cancelamentos":538},{"mes_cancel":"2026-01","Produto":"Móvel","cancelamentos":103},{"mes_cancel":"2026-01","Produto":"TV","cancelamentos":115},{"mes_cancel":"2026-02","Produto":"Fixo","cancelamentos":1},{"mes_cancel":"2026-02","Produto":"Internet","cancelamentos":449},{"mes_cancel":"2026-02","Produto":"Móvel","cancelamentos":92},{"mes_cancel":"2026-02","Produto":"Outros","cancelamentos":1},{"mes_cancel":"2026-02","Produto":"TV","cancelamentos":76},{"mes_cancel":"2026-03","Produto":"Fixo","cancelamentos":3},{"mes_cancel":"2026-03","Produto":"Internet","cancelamentos":658},{"mes_cancel":"2026-03","Produto":"Móvel","cancelamentos":231},{"mes_cancel":"2026-03","Produto":"TV","cancelamentos":116},{"mes_cancel":"2026-04","Produto":"Fixo","cancelamentos":4},{"mes_cancel":"2026-04","Produto":"Internet","cancelamentos":575},{"mes_cancel":"2026-04","Produto":"Móvel","cancelamentos":161},{"mes_cancel":"2026-04","Produto":"TV","cancelamentos":106},{"mes_cancel":"2026-05","Produto":"Fixo","cancelamentos":5},{"mes_cancel":"2026-05","Produto":"Internet","cancelamentos":610},{"mes_cancel":"2026-05","Produto":"Móvel","cancelamentos":136},{"mes_cancel":"2026-05","Produto":"Outros","cancelamentos":2},{"mes_cancel":"2026-05","Produto":"TV","cancelamentos":101}];
+
+// VEND_DATA needs to be stored, but it's large — we'll compute from re-import
+// For embedded data, just cohort-level vendedor will be omitted and shown on import
+let VEND_DATA = [];
+let VEND_PROD_DATA = [];
+
+// ============================================================
+// FILTROS GLOBAIS: ANO + PRODUTO (multi-select)
+// ============================================================
+let ANO_FILTRO = '';       // '' = todos
+let PROD_FILTROS = new Set(); // vazio = todos
+
+const PROD_CORES = {
+  'Internet': '#58a6ff',
+  'TV':       '#e88c23',
+  'Móvel':    '#3fb950',
+  'Fixo':     '#a371f7',
+  'Outros':   '#8b949e'
+};
+
+// COMPAT: alias para código que usa PROD_FILTRO (string)
+Object.defineProperty(window, 'PROD_FILTRO', {
+  get() { return PROD_FILTROS.size === 1 ? [...PROD_FILTROS][0] : (PROD_FILTROS.size === 0 ? '' : '__multi__'); }
+});
+
+function initAnoBtns() {
+  const anos = [...new Set(COHORT_DATA.map(r => r.cohort.split('-')[0]))].sort();
+  const wrap = document.getElementById('anoBtns');
+  if (!wrap) return;
+  wrap.innerHTML = ['Todos', ...anos].map(a => {
+    const isAll = a === 'Todos';
+    const cor = '#8b949e';
+    return `<button onclick="setAnoFiltro('${isAll ? '' : a}')" id="abtn_${a}"
+      style="padding:4px 14px;border-radius:20px;border:1px solid ${cor};background:transparent;
+      color:${cor};font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;"
+    >${a}</button>`;
+  }).join('');
+  updateAnoBtnStyle();
+}
+
+function setAnoFiltro(val) {
+  ANO_FILTRO = val;
+  updateAnoBtnStyle();
+  renderAll();
+}
+
+function updateAnoBtnStyle() {
+  const anos = [...new Set(COHORT_DATA.map(r => r.cohort.split('-')[0]))].sort();
+  ['Todos', ...anos].forEach(a => {
+    const btn = document.getElementById('abtn_'+a);
+    if (!btn) return;
+    const active = ANO_FILTRO === '' ? a === 'Todos' : ANO_FILTRO === a;
+    btn.style.background = active ? '#8b949e' : 'transparent';
+    btn.style.color = active ? '#0d1117' : '#8b949e';
+  });
+}
+
+function initProdBtns() {
+  const wrap = document.getElementById('prodBtns');
+  if (!wrap) return;
+  const lista = ['Todos','Internet','TV','Móvel','Fixo','Outros'];
+  wrap.innerHTML = lista.map(p => {
+    const isAll = p === 'Todos';
+    const cor = isAll ? '#8b949e' : PROD_CORES[p];
+    return `<button onclick="toggleProdFiltro('${p}')" id="pbtn_${p}"
+      style="padding:4px 12px;border-radius:20px;border:1px solid ${cor};background:transparent;
+      color:${cor};font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;"
+    >${p}</button>`;
+  }).join('');
+  updateProdBtnStyle();
+}
+
+function toggleProdFiltro(val) {
+  if (val === 'Todos') {
+    PROD_FILTROS.clear();
+  } else {
+    if (PROD_FILTROS.has(val)) {
+      PROD_FILTROS.delete(val);
+    } else {
+      PROD_FILTROS.add(val);
+    }
+  }
+  updateProdBtnStyle();
+  renderAll();
+}
+
+function updateProdBtnStyle() {
+  const lista = ['Todos','Internet','TV','Móvel','Fixo','Outros'];
+  lista.forEach(p => {
+    const btn = document.getElementById('pbtn_'+p);
+    if (!btn) return;
+    const isAll = p === 'Todos';
+    const cor = isAll ? '#8b949e' : PROD_CORES[p];
+    const active = isAll ? PROD_FILTROS.size === 0 : PROD_FILTROS.has(p);
+    btn.style.background = active ? cor : 'transparent';
+    btn.style.color = active ? '#0d1117' : cor;
+  });
+  const lbl = document.getElementById('prodFiltLabel');
+  if (lbl) {
+    lbl.textContent = PROD_FILTROS.size > 0 ? `Exibindo: ${[...PROD_FILTROS].join(', ')}` : '';
+  }
+}
+
+// Helper: filtra COHORT_DATA por ano e produtos
+function getCohortDataFiltrado() {
+  let base = COHORT_DATA;
+  if (ANO_FILTRO) base = base.filter(r => r.cohort.startsWith(ANO_FILTRO));
+
+  if (PROD_FILTROS.size === 0) return base;
+
+  // Agregar a partir de PROD_DATA para os produtos selecionados
+  const cohorts = base.map(r => r.cohort);
+  return cohorts.map(c => {
+    const rows = PROD_DATA.filter(r => r.cohort === c && PROD_FILTROS.has(r.Produto));
+    if (!rows.length) return null;
+    const total = rows.reduce((a,r) => a+r.total, 0);
+    const canceladas = rows.reduce((a,r) => a+r.canceladas, 0);
+    const ativas = total - canceladas;
+    const valSum = rows.reduce((a,r) => a+r.ticket*r.total, 0);
+    const ticket = total > 0 ? parseFloat((valSum/total).toFixed(2)) : 0;
+    return {
+      cohort: c, total, canceladas, ativas,
+      pct_ativas: total > 0 ? parseFloat((ativas/total*100).toFixed(1)) : null,
+      ticket, mrr: Math.round(ativas * ticket)
+    };
+  }).filter(r => r && r.total > 0);
+}
+
+// Helper: filtra PROD_DATA por ano e produtos
+function getProdDataFiltrado() {
+  let data = PROD_DATA.filter(r => r.total > 0);
+  if (ANO_FILTRO) data = data.filter(r => r.cohort.startsWith(ANO_FILTRO));
+  if (PROD_FILTROS.size > 0) data = data.filter(r => PROD_FILTROS.has(r.Produto));
+  return data;
+}
+
+// Helper: filtra CIDADE_DATA por ano
+function getCidadeDataFiltrado() {
+  let data = CIDADE_DATA.filter(r => r.total > 0);
+  if (ANO_FILTRO) data = data.filter(r => r.cohort.startsWith(ANO_FILTRO));
+  return data;
+}
+
+// ============================================================
+// UTILITY
+// ============================================================
+function fmt(n) { return n == null ? '—' : n.toLocaleString('pt-BR'); }
+function fmtR(n) { return n == null ? '—' : 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtPct(n) { return n == null ? '—' : n.toFixed(1) + '%'; }
+function chipPct(v) {
+  if (v === null || isNaN(v)) return '<span class="chip chip-yellow">—</span>';
+  if (v >= 95) return `<span class="chip chip-green">${v.toFixed(1)}%</span>`;
+  if (v >= 88) return `<span class="chip chip-yellow">${v.toFixed(1)}%</span>`;
+  return `<span class="chip chip-red">${v.toFixed(1)}%</span>`;
+}
+function barColor(v) {
+  if (v >= 95) return '#3fb950';
+  if (v >= 88) return '#d29922';
+  return '#f85149';
+}
+function hmColor(v) {
+  if (v == null || isNaN(v)) return '#1c2128';
+  if (v >= 97) return '#0f4023';
+  if (v >= 93) return '#1a5c2e';
+  if (v >= 88) return '#2e4a0e';
+  if (v >= 80) return '#4a3500';
+  return '#4a1010';
+}
+function cohortLabel(c) {
+  const [y,m] = c.split('-');
+  const months = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  return months[parseInt(m)-1]+'/'+y.slice(2);
+}
+
+// Tooltip
+const tip = document.getElementById('tooltip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(e); }
+function moveTip(e) { tip.style.left = (e.clientX+14)+'px'; tip.style.top = (e.clientY-10)+'px'; }
+function hideTip() { tip.style.display = 'none'; }
+document.addEventListener('mousemove', moveTip);
+document.addEventListener('mouseleave', hideTip);
+
+// ============================================================
+// TABS
+// ============================================================
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const ids = ['visao-geral','por-produto','por-cidade','por-vendedor','churn-detail','financeiro'];
+    t.classList.toggle('active', ids[i] === id);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  setTimeout(() => { renderCharts(); renderProduto(); if(id==='financeiro') renderFinanceiro(); }, 50);
+}
+
+// ============================================================
+// KPIs
+// ============================================================
+function renderKPIs() {
+  const base = getCohortDataFiltrado();
+  const totalVendas = base.reduce((a,r) => a+r.total, 0);
+  const totalAtivas = base.reduce((a,r) => a+r.ativas, 0);
+  const totalCancel = base.reduce((a,r) => a+r.canceladas, 0);
+  const pctGeral = totalVendas > 0 ? (totalAtivas / totalVendas * 100).toFixed(1) : '0.0';
+  const ticketMedio = totalAtivas > 0 ? (base.reduce((a,r) => a+r.ticket*r.ativas, 0) / totalAtivas).toFixed(2) : '0';
+  const mrrTotal = base.reduce((a,r) => a+r.mrr, 0);
+  const ltv12 = (parseFloat(ticketMedio) * 12).toFixed(0);
+  const filtLabel = PROD_FILTRO ? ` — ${PROD_FILTRO}` : '';
+
+  document.getElementById('kpiRow').innerHTML = `
+    <div class="kpi"><div class="kpi-label">Total Vendas${filtLabel}</div><div class="kpi-value blue">${fmt(totalVendas)}</div><div class="kpi-sub">${base.length} cohorts</div></div>
+    <div class="kpi"><div class="kpi-label">Contratos Ativos</div><div class="kpi-value green">${fmt(totalAtivas)}</div><div class="kpi-sub">${pctGeral}% do total vendido</div></div>
+    <div class="kpi"><div class="kpi-label">Cancelamentos</div><div class="kpi-value red">${fmt(totalCancel)}</div><div class="kpi-sub">${(100-parseFloat(pctGeral)).toFixed(1)}% de churn acumulado</div></div>
+    <div class="kpi"><div class="kpi-label">Ticket Médio Ativo</div><div class="kpi-value yellow">${fmtR(parseFloat(ticketMedio))}</div><div class="kpi-sub">ponderado por contratos ativos</div></div>
+    <div class="kpi"><div class="kpi-label">MRR Total Estimado</div><div class="kpi-value green">${fmtR(mrrTotal)}</div><div class="kpi-sub">todos os cohorts ativos</div></div>
+    <div class="kpi"><div class="kpi-label">LTV 12m Estimado</div><div class="kpi-value blue">${fmtR(parseFloat(ltv12))}</div><div class="kpi-sub">ticket × 12 meses</div></div>
+  `;
+}
+
+// ============================================================
+// SVG CHARTS (pure SVG, no lib)
+// ============================================================
+function svgRect(x,y,w,h,fill,rx,title='') {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" rx="${rx||0}" ${title?`><title>${title}</title></rect>`:'/>'}`
+}
+function svgText(x,y,txt,fill='#8b949e',size=11,anchor='middle',weight=400) {
+  return `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}" font-weight="${weight}">${txt}</text>`;
+}
+function svgLine(x1,y1,x2,y2,stroke='#21262d',sw=1) {
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}"/>`;
+}
+function svgPoly(pts,fill,stroke,sw=1.5) {
+  return `<polyline points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+}
+
+function drawBarChart(svgId, labels, seriesArr, height, colors, stacked=false) {
+  const el = document.getElementById(svgId);
+  if (!el) return;
+  const W = el.parentElement ? el.parentElement.clientWidth - 32 || 700 : el.clientWidth || 700;
+  const H = height;
+  const pad = {t:24, b:30, l:42, r:16};
+  const cW = W - pad.l - pad.r;
+  const cH = H - pad.t - pad.b;
+  const n = labels.length;
+  const barW = Math.max(8, Math.floor(cW / n * 0.65));
+  const gap = cW / n;
+  const maxVal = stacked
+    ? Math.max(...labels.map((_,i) => seriesArr.reduce((a,s) => a+s.vals[i],0)))
+    : Math.max(...seriesArr.flatMap(s => s.vals));
+  let svg = `<g>`;
+  // grid
+  for (let g=0; g<=4; g++) {
+    const yg = pad.t + cH - (g/4)*cH;
+    svg += svgLine(pad.l, yg, W-pad.r, yg);
+    svg += svgText(pad.l-5, yg+3, fmt(Math.round(maxVal*g/4)), '#8b949e', 9, 'end');
+  }
+  // bars
+  labels.forEach((lbl,i) => {
+    const cx = pad.l + i*gap + gap/2;
+    const x0 = cx - (stacked?1:seriesArr.length)*barW/2;
+    if (stacked) {
+      let yBot = pad.t + cH;
+      const total = seriesArr.reduce((a,s) => a+s.vals[i], 0);
+      const totalH = (total / maxVal) * cH;
+      const topY = yBot - totalH;
+      seriesArr.forEach((s,si) => {
+        const h = (s.vals[i] / maxVal) * cH;
+        svg += svgRect(x0, yBot-h, barW, h, colors[si], si===0?3:0, `${lbl} — ${s.name}: ${fmt(s.vals[i])}`);
+        if (h > 14 && barW > 22) {
+          svg += svgText(cx, yBot - h/2 + 4, fmt(s.vals[i]), 'rgba(0,0,0,0.75)', Math.min(9, barW/4), 'middle', 700);
+        }
+        yBot -= h;
+      });
+      if (barW > 18) {
+        svg += svgText(cx, topY - 4, fmt(total), '#e6edf3', Math.min(9, barW/4), 'middle', 600);
+      }
+    } else {
+      seriesArr.forEach((s,si) => {
+        const h = (s.vals[i] / maxVal) * cH;
+        const bx = x0 + si*barW;
+        const by = pad.t + cH - h;
+        svg += svgRect(bx, by, barW, h, colors[si], 2, `${lbl} — ${s.name}: ${fmt(s.vals[i])}`);
+        if (h > 14 && barW > 22) {
+          svg += svgText(bx + barW/2, by - 4, fmt(s.vals[i]), '#e6edf3', Math.min(9, barW/4), 'middle', 600);
+        }
+      });
+    }
+    if (n <= 20) svg += svgText(cx, H-pad.b+12, lbl, '#8b949e', 9);
+  });
+  svg += '</g>';
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  el.setAttribute('width', '100%');
+  el.setAttribute('height', H);
+  el.style.display = 'block';
+  el.innerHTML = svg;
+}
+
+function drawLineChart(svgId, labels, seriesArr, height, colors, pct=false) {
+  const el = document.getElementById(svgId);
+  if (!el) return;
+  const W = el.parentElement ? el.parentElement.clientWidth - 32 || 700 : el.clientWidth || 700;
+  const H = height;
+  const pad = {t:16, b:32, l:38, r:16};
+  const cW = W - pad.l - pad.r;
+  const cH = H - pad.t - pad.b;
+  const n = labels.length;
+  const allVals = seriesArr.flatMap(s => s.vals.filter(v => v != null));
+  if (!allVals.length) return;
+  const minV = pct ? Math.min(40, Math.min(...allVals)) : 0;
+  const maxV = pct ? 102 : Math.max(...allVals);
+  const scaleX = i => pad.l + (n > 1 ? i/(n-1)*cW : cW/2);
+  const scaleY = v => pad.t + cH - ((v-minV)/(maxV-minV))*cH;
+  let svg = `<g>`;
+  for (let g=0; g<=4; g++) {
+    const v = minV + (maxV-minV)*g/4;
+    const yg = scaleY(v);
+    svg += svgLine(pad.l, yg, W-pad.r, yg);
+    svg += svgText(pad.l-5, yg+3, pct ? v.toFixed(0)+'%' : fmt(Math.round(v)), '#8b949e', 9, 'end');
+  }
+  labels.forEach((lbl,i) => {
+    if (n <= 20) svg += svgText(scaleX(i), H-pad.b+12, lbl, '#8b949e', 9);
+  });
+  seriesArr.forEach((s,si) => {
+    const pts = [];
+    s.vals.forEach((v,i) => { if (v != null) pts.push(`${scaleX(i)},${scaleY(v)}`); });
+    if (pts.length > 1) svg += svgPoly(pts.join(' '), 'none', colors[si]);
+    s.vals.forEach((v,i) => {
+      if (v != null) {
+        svg += `<circle cx="${scaleX(i)}" cy="${scaleY(v)}" r="4" fill="${colors[si]}" stroke="${colors[si]}" stroke-width="1.5"><title>${labels[i]}: ${pct ? v.toFixed(1)+'%' : fmt(v)}</title></circle>`;
+      }
+    });
+  });
+  svg += '</g>';
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  el.setAttribute('width', '100%');
+  el.setAttribute('height', H);
+  el.style.display = 'block';
+  el.innerHTML = svg;
+}
+
+// ============================================================
+// RENDER COHORT TABLE
+// ============================================================
+function renderCohortTable() {
+  const tbody = document.getElementById('tbodyCohort');
+  if (!tbody) return;
+  const base = getCohortDataFiltrado();
+  let html = '';
+  base.forEach(r => {
+    const ltv = (r.ticket * 12).toFixed(0);
+    html += `<tr>
+      <td>${cohortLabel(r.cohort)}</td>
+      <td>${fmt(r.total)}</td>
+      <td class="green">${fmt(r.ativas)}</td>
+      <td class="red">${fmt(r.canceladas)}</td>
+      <td>${chipPct(r.pct_ativas)}</td>
+      <td class="bar-cell"><div class="bar-wrap"><div class="bar-fill" style="width:${r.pct_ativas||0}%;background:${barColor(r.pct_ativas||0)}"></div></div></td>
+      <td>${fmtR(r.ticket)}</td>
+      <td class="blue">${fmtR(r.mrr)}</td>
+      <td class="yellow">${fmtR(parseFloat(ltv))}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+}
+
+// ============================================================
+// MULTI-COHORT FILTER STATE (cidade e vendedor)
+// ============================================================
+let COHORT_FILTROS_CID  = new Set();
+let COHORT_FILTROS_VEND = new Set();
+
+function initCohortBtns(containerId, filtroSet) {
+  const wrap = document.getElementById(containerId);
+  if (!wrap) return;
+  const cohorts = getCohortDataFiltrado().map(r => r.cohort);
+  wrap.innerHTML = cohorts.map(c => {
+    const active = filtroSet.has(c);
+    return `<button onclick="toggleCohortFiltro('${containerId}','${c}')" id="cb_${containerId}_${c}"
+      style="padding:3px 9px;border-radius:20px;border:1px solid #3d444d;
+      background:${active?'#58a6ff':'transparent'};color:${active?'#0d1117':'#8b949e'};
+      font-size:11px;font-weight:600;cursor:pointer;transition:all .15s;">${cohortLabel(c)}</button>`;
+  }).join('');
+}
+
+function toggleCohortFiltro(containerId, cohort) {
+  const filtroSet = containerId.includes('Cid') ? COHORT_FILTROS_CID : COHORT_FILTROS_VEND;
+  if (filtroSet.has(cohort)) filtroSet.delete(cohort); else filtroSet.add(cohort);
+  const btn = document.getElementById(`cb_${containerId}_${cohort}`);
+  if (btn) { btn.style.background = filtroSet.has(cohort)?'#58a6ff':'transparent'; btn.style.color = filtroSet.has(cohort)?'#0d1117':'#8b949e'; }
+  if (containerId.includes('Cid')) renderCidade(); else renderVendedor();
+}
+
+// Heatmap colorido estilo planilha
+function hmCellColor(v) {
+  if (v == null || isNaN(v)) return {bg:'#1c2128', fg:'#3d444d'};
+  if (v >= 97) return {bg:'#0d4a1f', fg:'#a3e6b4'};
+  if (v >= 93) return {bg:'#1a5c2e', fg:'#6fcf97'};
+  if (v >= 88) return {bg:'#2e6b3e', fg:'#c6e6cc'};
+  if (v >= 83) return {bg:'#7a4f00', fg:'#f4c26a'};
+  if (v >= 78) return {bg:'#8b3a00', fg:'#f4a261'};
+  if (v >= 70) return {bg:'#7a1e00', fg:'#e07b5a'};
+  return {bg:'#5c0d0d', fg:'#f28b82'};
+}
+
+function renderHeatmapProduto() {
+  const produtos = ['Internet','TV','Móvel','Fixo'];
+  const cohorts = getCohortDataFiltrado().map(r => r.cohort);
+  const head = document.getElementById('hmProdHead');
+  const body = document.getElementById('hmProdBody');
+  if (!head || !body) return;
+  const corProd = {Internet:'#58a6ff',TV:'#e88c23',Móvel:'#3fb950',Fixo:'#a371f7'};
+  head.innerHTML = `<th style="background:#1c2128;color:#8b949e;font-size:11px;font-weight:600;padding:8px 14px;text-align:left;border:1px solid #21262d;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap">COHORT</th>`
+    + produtos.map(p => `<th style="background:#1c2128;color:${corProd[p]||'#8b949e'};font-size:11px;font-weight:700;padding:8px 0;text-align:center;border:1px solid #21262d;min-width:150px;text-transform:uppercase;letter-spacing:.5px">${p}</th>`).join('');
+  let html = '';
+  cohorts.forEach((c,ci) => {
+    const rowBg = ci%2===0?'#0d1117':'#111820';
+    html += `<tr><td style="background:${rowBg};color:#e6edf3;font-size:12px;font-weight:600;padding:7px 14px;border:1px solid #21262d;white-space:nowrap">${cohortLabel(c)}</td>`;
+    produtos.forEach(p => {
+      const row = PROD_DATA.find(r => r.cohort===c && r.Produto===p && r.total>0);
+      const v = row ? row.pct_ativas : null;
+      const {bg,fg} = hmCellColor(v);
+      const txt = v!=null ? v.toFixed(1)+'%' : '—';
+      const sub = row ? `<div style="font-size:10px;opacity:.65;margin-top:1px">${fmt(row.ativas)}/${fmt(row.total)}</div>` : '';
+      html += `<td style="background:${bg};color:${fg};font-size:13px;font-weight:700;padding:6px 8px;border:1px solid #21262d;text-align:center" title="${p} ${cohortLabel(c)}: ${txt} (${row?fmt(row.ativas)+'/'+fmt(row.total):''})">${txt}${sub}</td>`;
+    });
+    html += '</tr>';
+  });
+  body.innerHTML = html;
+}
+
+// ============================================================
+// FILL DROPDOWNS
+// ============================================================
+function fillDropdowns() {
+  const base = getCohortDataFiltrado();
+  const cohorts = base.map(r => r.cohort);
+  // Só o dropdown de produto ainda usa select
+  const selProd = document.getElementById('filtProdCohort');
+  if (selProd) {
+    const cur = selProd.value;
+    selProd.innerHTML = '<option value="">Todos</option>';
+    cohorts.forEach(c => { selProd.innerHTML += `<option value="${c}" ${c===cur?'selected':''}>${cohortLabel(c)}</option>`; });
+  }
+  // Cidade e vendedor usam botões multi-seleção
+  initCohortBtns('filtCidCohortBtns', COHORT_FILTROS_CID);
+  initCohortBtns('filtVendCohortBtns', COHORT_FILTROS_VEND);
+
+  const cidades = [...new Set(CIDADE_DATA.filter(r => !ANO_FILTRO || r.cohort.startsWith(ANO_FILTRO)).map(r => r.Cidade))].sort();
+  const selCid = document.getElementById('filtCidNome');
+  if (selCid) {
+    selCid.innerHTML = '<option value="">Todas</option>';
+    cidades.forEach(c => { selCid.innerHTML += `<option value="${c}">${c}</option>`; });
+  }
+}
+
+// ============================================================
+// RENDER PRODUTO
+// ============================================================
+function renderProduto() {
+  const fCohort = document.getElementById('filtProdCohort').value;
+  let data = getProdDataFiltrado().filter(r => r.pct_ativas != null && !isNaN(r.pct_ativas));
+  if (fCohort) data = data.filter(r => r.cohort === fCohort);
+
+  const tbody = document.getElementById('tbodyProd');
+  let html = '';
+  data.forEach(r => {
+    html += `<tr>
+      <td>${cohortLabel(r.cohort)}</td>
+      <td>${r.Produto}</td>
+      <td>${fmt(r.total)}</td>
+      <td class="green">${fmt(r.ativas)}</td>
+      <td class="red">${fmt(r.canceladas)}</td>
+      <td>${chipPct(r.pct_ativas)}</td>
+      <td class="bar-cell"><div class="bar-wrap"><div class="bar-fill" style="width:${r.pct_ativas}%;background:${barColor(r.pct_ativas)}"></div></div></td>
+      <td>${fmtR(r.ticket)}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+
+  const allProd = ['Internet','TV','Móvel','Fixo'];
+  const allColors = ['#58a6ff','#e88c23','#3fb950','#a371f7'];
+  const produtosList = PROD_FILTROS.size > 0 ? [...PROD_FILTROS].filter(p => allProd.includes(p)) : allProd;
+  const colorsList = produtosList.map(p => PROD_CORES[p] || '#58a6ff');
+  const cohorts = getCohortDataFiltrado().map(r => r.cohort);
+  const series = produtosList.map(p => ({
+    name: p,
+    vals: cohorts.map(c => {
+      const row = PROD_DATA.find(r => r.cohort===c && r.Produto===p && r.total>0);
+      return row ? row.pct_ativas : null;
+    })
+  }));
+  const labels = cohorts.map(cohortLabel);
+  const legendEl = document.getElementById('legendProd');
+  if (legendEl) {
+    legendEl.innerHTML = produtosList.map((p,i) =>
+      `<span class="legend-item"><span class="legend-dot" style="background:${colorsList[i]}"></span>${p}</span>`
+    ).join('');
+  }
+  drawLineChart('chartProd', labels, series, 240, colorsList, true);
+}
+
+// ============================================================
+// RENDER CIDADE
+// ============================================================
+function renderCidade() {
+  const fNome = document.getElementById('filtCidNome').value;
+  let data = getCidadeDataFiltrado();
+  if (COHORT_FILTROS_CID.size > 0) data = data.filter(r => COHORT_FILTROS_CID.has(r.cohort));
+  if (fNome) data = data.filter(r => r.Cidade === fNome);
+
+  const tbody = document.getElementById('tbodyCidade');
+  let html = '';
+  data.forEach(r => {
+    html += `<tr>
+      <td>${cohortLabel(r.cohort)}</td>
+      <td>${r.Cidade}</td>
+      <td>${fmt(r.total)}</td>
+      <td class="green">${fmt(r.ativas)}</td>
+      <td class="red">${fmt(r.canceladas)}</td>
+      <td>${chipPct(r.pct_ativas)}</td>
+      <td class="bar-cell"><div class="bar-wrap"><div class="bar-fill" style="width:${r.pct_ativas||0}%;background:${barColor(r.pct_ativas||0)}"></div></div></td>
+      <td>${fmtR(r.ticket)}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+
+  // Rankings — pior → melhor (ascending = verdadeiro pior primeiro)
+  const byCity = {};
+  getCidadeDataFiltrado().filter(r => COHORT_FILTROS_CID.size===0 || COHORT_FILTROS_CID.has(r.cohort)).forEach(r => {
+    if (!byCity[r.Cidade]) byCity[r.Cidade] = {tot:0, ativas:0};
+    byCity[r.Cidade].tot += r.total;
+    byCity[r.Cidade].ativas += r.ativas;
+  });
+
+  // % retenção: pior → melhor (ascending)
+  const rankRet = Object.entries(byCity).filter(([,v]) => v.tot >= 20)
+    .map(([c,v]) => ({name:c, val:(v.ativas/v.tot*100)}))
+    .sort((a,b) => a.val - b.val).slice(0, 15);
+  const minRet = rankRet[0]?.val || 0;
+  const maxRet = rankRet[rankRet.length-1]?.val || 100;
+  document.getElementById('rankCidade').innerHTML = rankRet.length ? rankRet.map((r,i) => {
+    const barW = maxRet > minRet ? ((r.val - minRet)/(maxRet - minRet)*100) : r.val;
+    const cor = r.val >= 88 ? 'var(--accent)' : (r.val >= 75 ? 'var(--warn)' : 'var(--danger)');
+    return `<li>
+      <span class="rank-num" style="color:${cor};font-weight:700">${i+1}</span>
+      <span class="rank-name" title="${r.name}">${r.name}</span>
+      <div class="rank-bar-wrap"><div class="rank-bar-fill" style="width:${barW}%;background:${cor}"></div></div>
+      <span class="rank-val" style="color:${cor}">${r.val.toFixed(1)}%</span>
+    </li>`;
+  }).join('') : '<li style="color:var(--muted);padding:8px">Sem dados suficientes.</li>';
+
+  // Volume: menor → maior (ascending)
+  const rankVol = Object.entries(byCity).map(([c,v]) => ({name:c, val:v.ativas}))
+    .sort((a,b) => a.val - b.val).slice(0, 15);
+  const maxVol = rankVol[rankVol.length-1]?.val || 1;
+  document.getElementById('rankCidadeVol').innerHTML = rankVol.map((r,i) =>
+    `<li><span class="rank-num">${i+1}</span><span class="rank-name" title="${r.name}">${r.name}</span>
+    <div class="rank-bar-wrap"><div class="rank-bar-fill" style="width:${r.val/maxVol*100}%"></div></div>
+    <span class="rank-val blue">${fmt(r.val)}</span></li>`).join('');
+}
+
+// ============================================================
+// RENDER VENDEDOR
+// ============================================================
+function renderVendedor() {
+  if (!VEND_DATA.length) {
+    ['tbodyVend','rankVendRet','rankVendVol'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '<li style="color:var(--muted);padding:12px">Importe o XLSX para visualizar dados por vendedor.</li>';
+    });
+    return;
+  }
+  const fNome = (document.getElementById('filtVendNome').value||'').toLowerCase();
+
+  let data;
+  if (PROD_FILTRO && VEND_PROD_DATA.length) {
+    let src = VEND_PROD_DATA.filter(r => r.total > 0 && r.vendedor && r.Produto === PROD_FILTRO);
+    if (COHORT_FILTROS_VEND.size > 0) src = src.filter(r => COHORT_FILTROS_VEND.has(r.cohort));
+    if (fNome) src = src.filter(r => r.vendedor.toLowerCase().includes(fNome));
+    const byKey = {};
+    src.forEach(r => {
+      const k = r.cohort + '||' + r.vendedor;
+      if (!byKey[k]) byKey[k] = {cohort:r.cohort, vendedor:r.vendedor, total:0, canceladas:0, valSum:0};
+      byKey[k].total += r.total; byKey[k].canceladas += r.canceladas; byKey[k].valSum += r.ticket * r.total;
+    });
+    data = Object.values(byKey).map(r => ({
+      cohort: r.cohort, vendedor: r.vendedor, total: r.total, canceladas: r.canceladas,
+      ativas: r.total - r.canceladas,
+      pct_ativas: r.total > 0 ? parseFloat(((r.total - r.canceladas)/r.total*100).toFixed(1)) : null,
+      ticket: r.total > 0 ? parseFloat((r.valSum/r.total).toFixed(2)) : 0
+    })).filter(r => r.total > 0);
+  } else {
+    data = VEND_DATA.filter(r => r.total > 0 && r.vendedor);
+    if (COHORT_FILTROS_VEND.size > 0) data = data.filter(r => COHORT_FILTROS_VEND.has(r.cohort));
+    if (fNome) data = data.filter(r => r.vendedor.toLowerCase().includes(fNome));
+  }
+
+  const tbody = document.getElementById('tbodyVend');
+  let html = '';
+  data.forEach(r => {
+    html += `<tr>
+      <td>${cohortLabel(r.cohort)}</td>
+      <td>${r.vendedor}</td>
+      <td>${fmt(r.total)}</td>
+      <td class="green">${fmt(r.ativas)}</td>
+      <td class="red">${fmt(r.canceladas)}</td>
+      <td>${chipPct(r.pct_ativas)}</td>
+      <td class="bar-cell"><div class="bar-wrap"><div class="bar-fill" style="width:${r.pct_ativas||0}%;background:${barColor(r.pct_ativas||0)}"></div></div></td>
+      <td>${fmtR(r.ticket)}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+
+  // Rankings acumulados por vendedor — pior → melhor
+  const byVend = {};
+  data.forEach(r => {
+    if (!byVend[r.vendedor]) byVend[r.vendedor] = {tot:0, ativas:0};
+    byVend[r.vendedor].tot += r.total;
+    byVend[r.vendedor].ativas += r.ativas;
+  });
+
+  // % retenção: pior → melhor (ascending)
+  const rankRet = Object.entries(byVend).filter(([,v]) => v.tot >= 10)
+    .map(([n,v]) => ({name:n, val:(v.ativas/v.tot*100)}))
+    .sort((a,b) => a.val - b.val).slice(0, 15);
+  const minRet = rankRet[0]?.val || 0;
+  const maxRet2 = rankRet[rankRet.length-1]?.val || 100;
+  document.getElementById('rankVendRet').innerHTML = rankRet.length ? rankRet.map((r,i) => {
+    const barW = maxRet2 > minRet ? ((r.val - minRet)/(maxRet2 - minRet)*100) : r.val;
+    const cor = r.val >= 88 ? 'var(--accent)' : (r.val >= 75 ? 'var(--warn)' : 'var(--danger)');
+    return `<li>
+      <span class="rank-num" style="color:${cor};font-weight:700">${i+1}</span>
+      <span class="rank-name" title="${r.name}">${r.name}</span>
+      <div class="rank-bar-wrap"><div class="rank-bar-fill" style="width:${barW}%;background:${cor}"></div></div>
+      <span class="rank-val" style="color:${cor}">${r.val.toFixed(1)}%</span>
+    </li>`;
+  }).join('') : '<li style="color:var(--muted);padding:8px">Sem dados suficientes.</li>';
+
+  // Volume: menor → maior (ascending)
+  const rankVol = Object.entries(byVend).map(([n,v]) => ({name:n, val:v.ativas}))
+    .sort((a,b) => a.val - b.val).slice(0, 15);
+  const maxVol = rankVol[rankVol.length-1]?.val || 1;
+  document.getElementById('rankVendVol').innerHTML = rankVol.length ? rankVol.map((r,i) =>
+    `<li><span class="rank-num">${i+1}</span><span class="rank-name" title="${r.name}">${r.name}</span>
+    <div class="rank-bar-wrap"><div class="rank-bar-fill" style="width:${r.val/maxVol*100}%"></div></div>
+    <span class="rank-val blue">${fmt(r.val)}</span></li>`).join('')
+    : '<li style="color:var(--muted);padding:8px">Sem dados suficientes.</li>';
+}
+
+// ============================================================
+// HEATMAP → BARRAS HORIZONTAIS POR PRODUTO
+// ============================================================
+function barRetColor(v) {
+  if (v == null) return '#3d444d';
+  if (v >= 97) return '#2ea043';
+  if (v >= 93) return '#3fb950';
+  if (v >= 88) return '#56a832';
+  if (v >= 83) return '#b08800';
+  if (v >= 78) return '#c07000';
+  if (v >= 70) return '#c0392b';
+  return '#8b1a1a';
+}
+
+function renderHeatmap() {
+  const produtos = [
+    {key:'Internet', elId:'hmBarBodyInternet'},
+    {key:'TV',       elId:'hmBarBodyTV'},
+    {key:'Móvel',    elId:'hmBarBodyMovel'},
+    {key:'Fixo',     elId:'hmBarBodyFixo'},
+  ];
+  const cohorts = getCohortDataFiltrado().map(r => r.cohort);
+
+  produtos.forEach(({key, elId}) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+
+    // Coletar dados do produto
+    const rows = cohorts.map(c => {
+      const r = PROD_DATA.find(d => d.cohort===c && d.Produto===key && d.total>0);
+      return { cohort: c, v: r ? r.pct_ativas : null, ativas: r ? r.ativas : 0, total: r ? r.total : 0 };
+    }).filter(r => r.v != null);
+
+    if (!rows.length) { el.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:8px">Sem dados</div>`; return; }
+
+    const BAR_MAX_W = 65; // % da largura reservada para a barra
+    let html = '';
+    rows.forEach((r, i) => {
+      const cor = barRetColor(r.v);
+      const barW = (r.v / 100) * BAR_MAX_W;
+      const bg = i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)';
+      html += `
+        <div style="display:flex;align-items:center;gap:8px;padding:5px 4px;background:${bg};border-radius:4px;">
+          <span style="font-size:11px;font-weight:600;color:#8b949e;min-width:44px;text-align:right;flex-shrink:0">${cohortLabel(r.cohort)}</span>
+          <div style="flex:1;background:#21262d;border-radius:3px;height:14px;overflow:hidden;position:relative">
+            <div style="width:${r.v}%;height:100%;background:${cor};border-radius:3px;transition:width .3s"></div>
+          </div>
+          <span style="font-size:12px;font-weight:700;color:${cor};min-width:42px;text-align:right;flex-shrink:0">${r.v.toFixed(1)}%</span>
+        </div>`;
+    });
+    el.innerHTML = html;
+  });
+}
+
+// ============================================================
+// RENDER ALL CHARTS
+// ============================================================
+function renderCharts() {
+  const base = getCohortDataFiltrado();
+  const labels = base.map(r => cohortLabel(r.cohort));
+  // Geral stacked
+  drawBarChart('chartGeral', labels, [
+    {name:'Ativas', vals: base.map(r => r.ativas)},
+    {name:'Canceladas', vals: base.map(r => r.canceladas)},
+  ], 300, ['#3fb950','#f85149'], true);
+  // Retenção line
+  drawLineChart('chartRetencao', labels, [{name:'% Retenção', vals: base.map(r => r.pct_ativas)}], 220, ['#58a6ff'], true);
+  // MRR bar
+  drawBarChart('chartMRR', labels, [{name:'MRR', vals: base.map(r => r.mrr)}], 220, ['#58a6ff']);
+  // Churn bar
+  const clabels = CHURN_MENSAL.map(r => r.mes_cancel.replace('2026-','').replace('01','jan').replace('02','fev').replace('03','mar').replace('04','abr').replace('05','mai'));
+  drawBarChart('chartChurn', clabels, [{name:'Cancelamentos', vals: CHURN_MENSAL.map(r => r.cancelamentos)}], 220, ['#f85149']);
+  // Churn por produto stacked
+  const meses = [...new Set(CHURN_PROD.map(r => r.mes_cancel))];
+  const prods = ['Internet','TV','Móvel','Fixo'];
+  const cpColors = ['#58a6ff','#e88c23','#3fb950','#a371f7'];
+  const mlabels = meses.map(m => m.replace('2026-','').replace('01','jan').replace('02','fev').replace('03','mar').replace('04','abr').replace('05','mai'));
+  drawBarChart('chartChurnProd', mlabels, prods.map((p,i) => ({
+    name: p, vals: meses.map(m => { const r = CHURN_PROD.find(x => x.mes_cancel===m && x.Produto===p); return r ? r.cancelamentos : 0; })
+  })), 220, cpColors, true);
+}
+
+// ============================================================
+// IMPORT XLSX
+// ============================================================
+function importXLSX(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'binary', cellDates:true});
+      processWorkbook(wb, file.name);
+    } catch(err) {
+      alert('Erro ao processar o arquivo: ' + err.message);
+    }
+  };
+  reader.readAsBinaryString(file);
+  event.target.value = '';
+}
+
+function getColIdx(headers, name) {
+  return headers.findIndex(h => h && h.toString().toLowerCase().trim() === name.toLowerCase().trim());
+}
+
+function processWorkbook(wb, fname) {
+  // ---- ABA VENDAS ----
+  const wsV = wb.Sheets['Vendas'];
+  if (!wsV) { alert('Aba "Vendas" não encontrada.'); return; }
+  const rawV = XLSX.utils.sheet_to_json(wsV, {header:1, raw:true, defval:null});
+  const hdrsV = rawV[0].map(h => h ? h.toString().trim() : '');
+
+  const iMes      = getColIdx(hdrsV, 'Mês');
+  const iAno      = getColIdx(hdrsV, 'Ano');
+  const iStatus   = getColIdx(hdrsV, 'Status Contrato');
+  const iProd     = getColIdx(hdrsV, 'Produto');
+  const iCidade   = getColIdx(hdrsV, 'Cidade');
+  const iVend     = getColIdx(hdrsV, 'Vendedor Contrato');
+  const iContrato = getColIdx(hdrsV, 'ID Contrato');
+
+  // Aceita variações de nome da coluna de valor
+  let iValor = getColIdx(hdrsV, 'Valor Serviços');
+  if (iValor < 0) iValor = getColIdx(hdrsV, 'Valor Servicos');
+  if (iValor < 0) iValor = getColIdx(hdrsV, 'Valor Serviço');
+  if (iValor < 0) iValor = hdrsV.findIndex(h => h && h.toLowerCase().includes('valor') && h.toLowerCase().includes('serv'));
+
+  console.log('Colunas detectadas — Mês:',iMes,'Ano:',iAno,'Status:',iStatus,'Valor:',iValor,'Produto:',iProd,'Cidade:',iCidade,'Vendedor:',iVend,'Contrato:',iContrato);
+
+  if ([iMes, iAno, iStatus].includes(-1)) {
+    alert('Colunas Mês, Ano ou Status Contrato não encontradas na aba Vendas.'); return;
+  }
+  if (iValor < 0) {
+    alert('Atenção: coluna "Valor Serviços" não encontrada. Ticket médio será zero.\nColunas disponíveis: ' + hdrsV.filter(h=>h).slice(0,10).join(', '));
+  }
+  const churnContratosIds = new Set();
+  const churnAgg = {};
+  const churnProdAgg = {};
+
+  const wsC = wb.Sheets['Churn'];
+  if (wsC) {
+    const rawC = XLSX.utils.sheet_to_json(wsC, {header:1, raw:false, defval:null});
+    const hdrsC = rawC[0].map(h => h ? h.toString().trim() : '');
+    const iDtCancel   = getColIdx(hdrsC, 'DT Cancelamento');
+    const iProdC      = getColIdx(hdrsC, 'Produto');
+    const iContratoC  = getColIdx(hdrsC, 'ID Contrato');
+
+    rawC.slice(1).forEach(r => {
+      // Montar set de IDs Contrato cancelados (para join com Vendas)
+      if (iContratoC >= 0 && r[iContratoC] != null) {
+        const idRaw = r[iContratoC].toString().trim().replace(/\.0$/, '');
+        if (idRaw) churnContratosIds.add(idRaw);
+      }
+
+      // Agregar churn mensal para os gráficos de cancelamento
+      if (iDtCancel >= 0 && r[iDtCancel]) {
+        const d = new Date(r[iDtCancel]);
+        if (!isNaN(d)) {
+          const ym = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+          const prod = iProdC >= 0 ? (r[iProdC]||'Outros').toString().trim() : 'Outros';
+          churnAgg[ym] = (churnAgg[ym]||0) + 1;
+          const pk = ym + '||' + prod;
+          churnProdAgg[pk] = (churnProdAgg[pk]||0) + 1;
+        }
+      }
+    });
+  }
+
+  // ---- PROCESSAR VENDAS com cancelamento correto ----
+  const rows = rawV.slice(1).filter(r => r[iAno] && parseInt(r[iAno]) >= 2025);
+
+  function cohortKey(r) {
+    const m = parseInt(r[iMes]), a = parseInt(r[iAno]);
+    if (!m || !a) return null;
+    return a + '-' + String(m).padStart(2,'0');
+  }
+
+  function normalizeId(val) {
+    if (val == null) return '';
+    return val.toString().trim().replace(/\.0$/, '');
+  }
+
+  const agg      = {};
+  const aggProd  = {};
+  const aggCidade = {};
+  const aggVend  = {};
+  const aggVendProd = {};
+
+  rows.forEach(r => {
+    const ck = cohortKey(r);
+    if (!ck) return;
+
+    // Excluir contratos com Status = Cancelado (não chegaram a ser clientes ativos)
+    const statusVal = (r[iStatus] != null ? r[iStatus].toString().trim() : '');
+    if (statusVal === 'Cancelado') return;
+    // Cancelado = APENAS se aparece na aba Churn por ID Contrato
+    const contratoId  = iContrato >= 0 ? normalizeId(r[iContrato]) : '';
+    const cancel      = contratoId !== '' && churnContratosIds.has(contratoId);
+
+    const rawVal = iValor >= 0 ? r[iValor] : null;
+    const val = rawVal == null ? 0
+      : typeof rawVal === 'number' ? rawVal
+      : parseFloat(rawVal.toString().replace(/\./g,'').replace(',','.')) || 0;
+    const prod   = (r[iProd] != null ? r[iProd].toString().trim() : 'Outros') || 'Outros';
+    const cidade = (r[iCidade] != null ? r[iCidade].toString().trim() : '');
+    const vend   = (r[iVend] != null ? r[iVend].toString().trim() : '');
+
+    function addRow(map, key) {
+      if (!map[key]) map[key] = {total:0, canceladas:0, valSum:0};
+      map[key].total++;
+      if (cancel) map[key].canceladas++;
+      map[key].valSum += val;
+    }
+    addRow(agg, ck);
+    addRow(aggProd, ck + '||' + prod);
+    if (cidade) addRow(aggCidade, ck + '||' + cidade);
+    if (vend && vend !== 'nan') {
+      addRow(aggVend, ck + '||' + vend);
+      addRow(aggVendProd, ck + '||' + vend + '||' + prod);
+    }
+  });
+
+  function toArr(map, keys) {
+    return Object.entries(map).map(([k,v]) => {
+      const parts = k.split('||');
+      const obj = {cohort: parts[0], total: v.total, canceladas: v.canceladas};
+      keys.forEach((kn,i) => { obj[kn] = parts[i+1] || null; });
+      obj.ativas     = v.total - v.canceladas;
+      obj.pct_ativas = v.total > 0 ? parseFloat((obj.ativas/v.total*100).toFixed(1)) : null;
+      obj.ticket     = v.total > 0 ? parseFloat((v.valSum/v.total).toFixed(2)) : 0;
+      return obj;
+    });
+  }
+
+  COHORT_DATA = toArr(agg, []).sort((a,b) => a.cohort.localeCompare(b.cohort));
+  COHORT_DATA.forEach(r => { r.mrr = Math.round(r.ativas * r.ticket); });
+  PROD_DATA   = toArr(aggProd, ['Produto']).filter(r => r.total > 0).sort((a,b) => a.cohort.localeCompare(b.cohort));
+  CIDADE_DATA = toArr(aggCidade, ['Cidade']).filter(r => r.total >= 10).sort((a,b) => a.cohort.localeCompare(b.cohort));
+  VEND_DATA   = toArr(aggVend, ['vendedor']).sort((a,b) => a.cohort.localeCompare(b.cohort));
+  VEND_PROD_DATA = toArr(aggVendProd, ['vendedor','Produto']).filter(r => r.total > 0).sort((a,b) => a.cohort.localeCompare(b.cohort));
+
+  // Atualizar CHURN_MENSAL e CHURN_PROD
+  CHURN_MENSAL = Object.entries(churnAgg).sort().map(([k,v]) => ({mes_cancel:k, cancelamentos:v}));
+  CHURN_PROD   = Object.entries(churnProdAgg).sort().map(([k,v]) => {
+    const [m,p] = k.split('||');
+    return {mes_cancel:m, Produto:p, cancelamentos:v};
+  });
+
+  // Update badge
+  const cohorts = COHORT_DATA.map(r => r.cohort);
+  if (cohorts.length) {
+    document.getElementById('badgeDate').textContent = `Base: ${cohortLabel(cohorts[0])} – ${cohortLabel(cohorts[cohorts.length-1])}`;
+  }
+
+  renderAll();
+  alert('✅ Dados importados com sucesso!\n' + COHORT_DATA.length + ' cohorts | ' + rows.length + ' vendas | ' + VEND_DATA.length + ' combinações vendedor×cohort');
+}
+
+// ============================================================
+// INIT
+// ============================================================
+// ============================================================
+// DADOS FINANCEIROS EMBUTIDOS
+// ============================================================
+let MRR_DATA = [{"cohort":"2025-01","produto":"Internet","total":982,"ativos":901,"cancelados":81,"mrr_ativo":84557.1,"mrr_perdido":7484.6,"ticket_ativo":93.85,"ticket_cancelado":92.4,"meses_ate_hoje":17,"receita_gerada_estimada":1437470.7},{"cohort":"2025-01","produto":"Outros","total":51,"ativos":50,"cancelados":1,"mrr_ativo":1445.9,"mrr_perdido":39.9,"ticket_ativo":28.92,"ticket_cancelado":39.9,"meses_ate_hoje":17,"receita_gerada_estimada":24580.3},{"cohort":"2025-02","produto":"Internet","total":686,"ativos":604,"cancelados":82,"mrr_ativo":59499.83,"mrr_perdido":8185.9,"ticket_ativo":98.51,"ticket_cancelado":99.83,"meses_ate_hoje":16,"receita_gerada_estimada":951997.28},{"cohort":"2025-02","produto":"Outros","total":48,"ativos":48,"cancelados":0,"mrr_ativo":58.0,"mrr_perdido":0.0,"ticket_ativo":1.21,"ticket_cancelado":0,"meses_ate_hoje":16,"receita_gerada_estimada":928.0},{"cohort":"2025-02","produto":"TV","total":189,"ativos":153,"cancelados":36,"mrr_ativo":7147.8,"mrr_perdido":1726.7,"ticket_ativo":46.72,"ticket_cancelado":47.96,"meses_ate_hoje":16,"receita_gerada_estimada":114364.8},{"cohort":"2025-03","produto":"Fixo","total":1,"ativos":1,"cancelados":0,"mrr_ativo":17.9,"mrr_perdido":0.0,"ticket_ativo":17.9,"ticket_cancelado":0,"meses_ate_hoje":15,"receita_gerada_estimada":268.5},{"cohort":"2025-03","produto":"Internet","total":675,"ativos":587,"cancelados":88,"mrr_ativo":57681.6,"mrr_perdido":8461.3,"ticket_ativo":98.27,"ticket_cancelado":96.15,"meses_ate_hoje":15,"receita_gerada_estimada":865224.0},{"cohort":"2025-03","produto":"TV","total":209,"ativos":180,"cancelados":29,"mrr_ativo":8515.6,"mrr_perdido":1374.5,"ticket_ativo":47.31,"ticket_cancelado":47.4,"meses_ate_hoje":15,"receita_gerada_estimada":127734.0},{"cohort":"2025-04","produto":"Fixo","total":3,"ativos":3,"cancelados":0,"mrr_ativo":109.7,"mrr_perdido":0.0,"ticket_ativo":36.57,"ticket_cancelado":0,"meses_ate_hoje":14,"receita_gerada_estimada":1535.8},{"cohort":"2025-04","produto":"Internet","total":673,"ativos":586,"cancelados":87,"mrr_ativo":57622.4,"mrr_perdido":8459.9,"ticket_ativo":98.33,"ticket_cancelado":97.24,"meses_ate_hoje":14,"receita_gerada_estimada":806713.6},{"cohort":"2025-04","produto":"TV","total":201,"ativos":166,"cancelados":35,"mrr_ativo":8109.2,"mrr_perdido":1683.1,"ticket_ativo":48.85,"ticket_cancelado":48.09,"meses_ate_hoje":14,"receita_gerada_estimada":113528.8},{"cohort":"2025-05","produto":"Fixo","total":26,"ativos":22,"cancelados":4,"mrr_ativo":837.8,"mrr_perdido":159.6,"ticket_ativo":38.08,"ticket_cancelado":39.9,"meses_ate_hoje":13,"receita_gerada_estimada":10891.4},{"cohort":"2025-05","produto":"Internet","total":548,"ativos":477,"cancelados":71,"mrr_ativo":53529.0,"mrr_perdido":6938.4,"ticket_ativo":112.22,"ticket_cancelado":97.72,"meses_ate_hoje":13,"receita_gerada_estimada":695877.0},{"cohort":"2025-05","produto":"TV","total":140,"ativos":116,"cancelados":24,"mrr_ativo":5851.8,"mrr_perdido":1109.7,"ticket_ativo":50.45,"ticket_cancelado":46.24,"meses_ate_hoje":13,"receita_gerada_estimada":76073.4},{"cohort":"2025-06","produto":"Fixo","total":23,"ativos":21,"cancelados":2,"mrr_ativo":777.9,"mrr_perdido":79.8,"ticket_ativo":37.04,"ticket_cancelado":39.9,"meses_ate_hoje":12,"receita_gerada_estimada":9334.8},{"cohort":"2025-06","produto":"Internet","total":456,"ativos":407,"cancelados":49,"mrr_ativo":40529.5,"mrr_perdido":4622.5,"ticket_ativo":99.58,"ticket_cancelado":94.34,"meses_ate_hoje":12,"receita_gerada_estimada":486354.0},{"cohort":"2025-06","produto":"TV","total":149,"ativos":132,"cancelados":17,"mrr_ativo":6404.0,"mrr_perdido":813.4,"ticket_ativo":48.52,"ticket_cancelado":47.85,"meses_ate_hoje":12,"receita_gerada_estimada":76848.0},{"cohort":"2025-07","produto":"Fixo","total":19,"ativos":17,"cancelados":2,"mrr_ativo":678.3,"mrr_perdido":109.8,"ticket_ativo":39.9,"ticket_cancelado":54.9,"meses_ate_hoje":11,"receita_gerada_estimada":7461.3},{"cohort":"2025-07","produto":"Internet","total":527,"ativos":468,"cancelados":59,"mrr_ativo":46559.5,"mrr_perdido":5483.3,"ticket_ativo":99.49,"ticket_cancelado":92.94,"meses_ate_hoje":11,"receita_gerada_estimada":512154.5},{"cohort":"2025-07","produto":"Móvel","total":3,"ativos":3,"cancelados":0,"mrr_ativo":149.7,"mrr_perdido":0.0,"ticket_ativo":49.9,"ticket_cancelado":0,"meses_ate_hoje":11,"receita_gerada_estimada":1646.7},{"cohort":"2025-07","produto":"TV","total":145,"ativos":135,"cancelados":10,"mrr_ativo":6638.3,"mrr_perdido":474.4,"ticket_ativo":49.17,"ticket_cancelado":47.44,"meses_ate_hoje":11,"receita_gerada_estimada":73021.3},{"cohort":"2025-08","produto":"Fixo","total":10,"ativos":9,"cancelados":1,"mrr_ativo":299.1,"mrr_perdido":39.9,"ticket_ativo":33.23,"ticket_cancelado":39.9,"meses_ate_hoje":10,"receita_gerada_estimada":2991.0},{"cohort":"2025-08","produto":"Internet","total":471,"ativos":392,"cancelados":79,"mrr_ativo":36571.5,"mrr_perdido":7737.6,"ticket_ativo":93.29,"ticket_cancelado":97.94,"meses_ate_hoje":10,"receita_gerada_estimada":365715.0},{"cohort":"2025-08","produto":"Móvel","total":329,"ativos":291,"cancelados":38,"mrr_ativo":10307.52,"mrr_perdido":1341.38,"ticket_ativo":35.42,"ticket_cancelado":35.3,"meses_ate_hoje":10,"receita_gerada_estimada":103075.2},{"cohort":"2025-08","produto":"TV","total":111,"ativos":86,"cancelados":25,"mrr_ativo":4155.7,"mrr_perdido":1197.0,"ticket_ativo":48.32,"ticket_cancelado":47.88,"meses_ate_hoje":10,"receita_gerada_estimada":41557.0},{"cohort":"2025-09","produto":"Fixo","total":17,"ativos":13,"cancelados":4,"mrr_ativo":1950.8,"mrr_perdido":159.6,"ticket_ativo":150.06,"ticket_cancelado":39.9,"meses_ate_hoje":9,"receita_gerada_estimada":17557.2},{"cohort":"2025-09","produto":"Internet","total":537,"ativos":435,"cancelados":102,"mrr_ativo":40726.5,"mrr_perdido":9990.1,"ticket_ativo":93.62,"ticket_cancelado":97.94,"meses_ate_hoje":9,"receita_gerada_estimada":366538.5},{"cohort":"2025-09","produto":"Móvel","total":271,"ativos":227,"cancelados":44,"mrr_ativo":8188.57,"mrr_perdido":1790.96,"ticket_ativo":36.07,"ticket_cancelado":40.7,"meses_ate_hoje":9,"receita_gerada_estimada":73697.13},{"cohort":"2025-09","produto":"TV","total":117,"ativos":83,"cancelados":34,"mrr_ativo":3760.6,"mrr_perdido":1582.8,"ticket_ativo":45.31,"ticket_cancelado":46.55,"meses_ate_hoje":9,"receita_gerada_estimada":33845.4},{"cohort":"2025-10","produto":"Fixo","total":14,"ativos":14,"cancelados":0,"mrr_ativo":698.6,"mrr_perdido":0.0,"ticket_ativo":49.9,"ticket_cancelado":0,"meses_ate_hoje":8,"receita_gerada_estimada":5588.8},{"cohort":"2025-10","produto":"Internet","total":523,"ativos":415,"cancelados":108,"mrr_ativo":39038.3,"mrr_perdido":10225.0,"ticket_ativo":94.07,"ticket_cancelado":94.68,"meses_ate_hoje":8,"receita_gerada_estimada":312306.4},{"cohort":"2025-10","produto":"Móvel","total":307,"ativos":228,"cancelados":79,"mrr_ativo":9666.36,"mrr_perdido":3336.09,"ticket_ativo":42.4,"ticket_cancelado":42.23,"meses_ate_hoje":8,"receita_gerada_estimada":77330.88},{"cohort":"2025-10","produto":"TV","total":101,"ativos":76,"cancelados":25,"mrr_ativo":3520.6,"mrr_perdido":1221.1,"ticket_ativo":46.32,"ticket_cancelado":48.84,"meses_ate_hoje":8,"receita_gerada_estimada":28164.8},{"cohort":"2025-11","produto":"Fixo","total":17,"ativos":16,"cancelados":1,"mrr_ativo":678.4,"mrr_perdido":39.9,"ticket_ativo":42.4,"ticket_cancelado":39.9,"meses_ate_hoje":7,"receita_gerada_estimada":4748.8},{"cohort":"2025-11","produto":"Internet","total":484,"ativos":381,"cancelados":103,"mrr_ativo":37050.8,"mrr_perdido":9841.2,"ticket_ativo":97.25,"ticket_cancelado":95.55,"meses_ate_hoje":7,"receita_gerada_estimada":259355.6},{"cohort":"2025-11","produto":"Móvel","total":394,"ativos":234,"cancelados":160,"mrr_ativo":10450.59,"mrr_perdido":7621.17,"ticket_ativo":44.66,"ticket_cancelado":47.63,"meses_ate_hoje":7,"receita_gerada_estimada":73154.13},{"cohort":"2025-11","produto":"TV","total":87,"ativos":67,"cancelados":20,"mrr_ativo":3273.5,"mrr_perdido":998.9,"ticket_ativo":48.86,"ticket_cancelado":49.94,"meses_ate_hoje":7,"receita_gerada_estimada":22914.5},{"cohort":"2025-12","produto":"Fixo","total":19,"ativos":18,"cancelados":1,"mrr_ativo":678.2,"mrr_perdido":39.9,"ticket_ativo":37.68,"ticket_cancelado":39.9,"meses_ate_hoje":6,"receita_gerada_estimada":4069.2},{"cohort":"2025-12","produto":"Internet","total":540,"ativos":473,"cancelados":67,"mrr_ativo":44585.71,"mrr_perdido":6518.6,"ticket_ativo":94.26,"ticket_cancelado":97.29,"meses_ate_hoje":6,"receita_gerada_estimada":267514.26},{"cohort":"2025-12","produto":"Móvel","total":216,"ativos":100,"cancelados":116,"mrr_ativo":4969.46,"mrr_perdido":5660.47,"ticket_ativo":49.69,"ticket_cancelado":48.8,"meses_ate_hoje":6,"receita_gerada_estimada":29816.76},{"cohort":"2025-12","produto":"TV","total":80,"ativos":63,"cancelados":17,"mrr_ativo":3033.6,"mrr_perdido":762.9,"ticket_ativo":48.15,"ticket_cancelado":44.88,"meses_ate_hoje":6,"receita_gerada_estimada":18201.6},{"cohort":"2026-01","produto":"Fixo","total":24,"ativos":23,"cancelados":1,"mrr_ativo":877.7,"mrr_perdido":39.9,"ticket_ativo":38.16,"ticket_cancelado":39.9,"meses_ate_hoje":5,"receita_gerada_estimada":4388.5},{"cohort":"2026-01","produto":"Internet","total":495,"ativos":432,"cancelados":63,"mrr_ativo":41594.56,"mrr_perdido":6304.0,"ticket_ativo":96.28,"ticket_cancelado":100.06,"meses_ate_hoje":5,"receita_gerada_estimada":207972.8},{"cohort":"2026-01","produto":"Móvel","total":181,"ativos":102,"cancelados":79,"mrr_ativo":4564.97,"mrr_perdido":3600.27,"ticket_ativo":44.75,"ticket_cancelado":45.57,"meses_ate_hoje":5,"receita_gerada_estimada":22824.85},{"cohort":"2026-01","produto":"TV","total":122,"ativos":100,"cancelados":22,"mrr_ativo":4832.7,"mrr_perdido":1083.7,"ticket_ativo":48.33,"ticket_cancelado":49.26,"meses_ate_hoje":5,"receita_gerada_estimada":24163.5},{"cohort":"2026-02","produto":"Fixo","total":9,"ativos":9,"cancelados":0,"mrr_ativo":339.1,"mrr_perdido":0.0,"ticket_ativo":37.68,"ticket_cancelado":0,"meses_ate_hoje":4,"receita_gerada_estimada":1356.4},{"cohort":"2026-02","produto":"Internet","total":454,"ativos":427,"cancelados":27,"mrr_ativo":39853.4,"mrr_perdido":2687.6,"ticket_ativo":93.33,"ticket_cancelado":99.54,"meses_ate_hoje":4,"receita_gerada_estimada":159413.6},{"cohort":"2026-02","produto":"Móvel","total":122,"ativos":77,"cancelados":45,"mrr_ativo":3561.11,"mrr_perdido":2186.76,"ticket_ativo":46.25,"ticket_cancelado":48.59,"meses_ate_hoje":4,"receita_gerada_estimada":14244.44},{"cohort":"2026-02","produto":"TV","total":94,"ativos":81,"cancelados":13,"mrr_ativo":3943.7,"mrr_perdido":636.9,"ticket_ativo":48.69,"ticket_cancelado":48.99,"meses_ate_hoje":4,"receita_gerada_estimada":15774.8},{"cohort":"2026-03","produto":"Fixo","total":17,"ativos":16,"cancelados":1,"mrr_ativo":836.5,"mrr_perdido":39.9,"ticket_ativo":52.28,"ticket_cancelado":39.9,"meses_ate_hoje":3,"receita_gerada_estimada":2509.5},{"cohort":"2026-03","produto":"Internet","total":561,"ativos":548,"cancelados":13,"mrr_ativo":53616.7,"mrr_perdido":1238.7,"ticket_ativo":97.84,"ticket_cancelado":95.28,"meses_ate_hoje":3,"receita_gerada_estimada":160850.1},{"cohort":"2026-03","produto":"Móvel","total":218,"ativos":138,"cancelados":80,"mrr_ativo":6835.07,"mrr_perdido":3708.44,"ticket_ativo":49.53,"ticket_cancelado":46.36,"meses_ate_hoje":3,"receita_gerada_estimada":20505.21},{"cohort":"2026-03","produto":"TV","total":147,"ativos":143,"cancelados":4,"mrr_ativo":6643.7,"mrr_perdido":167.6,"ticket_ativo":46.46,"ticket_cancelado":41.9,"meses_ate_hoje":3,"receita_gerada_estimada":19931.1},{"cohort":"2026-04","produto":"Fixo","total":17,"ativos":17,"cancelados":0,"mrr_ativo":848.5,"mrr_perdido":0.0,"ticket_ativo":49.91,"ticket_cancelado":0,"meses_ate_hoje":2,"receita_gerada_estimada":1697.0},{"cohort":"2026-04","produto":"Internet","total":530,"ativos":528,"cancelados":2,"mrr_ativo":54236.69,"mrr_perdido":179.8,"ticket_ativo":102.72,"ticket_cancelado":89.9,"meses_ate_hoje":2,"receita_gerada_estimada":108473.38},{"cohort":"2026-04","produto":"Móvel","total":211,"ativos":163,"cancelados":48,"mrr_ativo":8499.87,"mrr_perdido":2235.99,"ticket_ativo":52.15,"ticket_cancelado":46.58,"meses_ate_hoje":2,"receita_gerada_estimada":16999.74},{"cohort":"2026-04","produto":"TV","total":122,"ativos":115,"cancelados":7,"mrr_ativo":5777.6,"mrr_perdido":376.9,"ticket_ativo":50.24,"ticket_cancelado":53.84,"meses_ate_hoje":2,"receita_gerada_estimada":11555.2},{"cohort":"2026-05","produto":"Fixo","total":12,"ativos":12,"cancelados":0,"mrr_ativo":599.0,"mrr_perdido":0.0,"ticket_ativo":49.92,"ticket_cancelado":0,"meses_ate_hoje":1,"receita_gerada_estimada":599.0},{"cohort":"2026-05","produto":"Internet","total":423,"ativos":419,"cancelados":4,"mrr_ativo":41916.1,"mrr_perdido":389.6,"ticket_ativo":100.04,"ticket_cancelado":97.4,"meses_ate_hoje":1,"receita_gerada_estimada":41916.1},{"cohort":"2026-05","produto":"Móvel","total":300,"ativos":282,"cancelados":18,"mrr_ativo":19032.9,"mrr_perdido":999.82,"ticket_ativo":67.49,"ticket_cancelado":55.55,"meses_ate_hoje":1,"receita_gerada_estimada":19032.9},{"cohort":"2026-05","produto":"TV","total":93,"ativos":91,"cancelados":2,"mrr_ativo":4658.8,"mrr_perdido":97.8,"ticket_ativo":51.2,"ticket_cancelado":48.9,"meses_ate_hoje":1,"receita_gerada_estimada":4658.8}];
+
+let CHURN_FIN = [{"mes_cancel":"2026-01","Produto":"Fixo","cancelamentos":4,"mrr_perdido":159.6,"life_time_medio":4.0,"receita_total_recebida":239.4},{"mes_cancel":"2026-01","Produto":"Internet","cancelamentos":538,"mrr_perdido":50802.89,"life_time_medio":32.6,"receita_total_recebida":487506.26},{"mes_cancel":"2026-01","Produto":"Móvel","cancelamentos":103,"mrr_perdido":4416.59,"life_time_medio":1.7,"receita_total_recebida":404.68},{"mes_cancel":"2026-01","Produto":"TV","cancelamentos":115,"mrr_perdido":4888.5,"life_time_medio":3.5,"receita_total_recebida":97.8},{"mes_cancel":"2026-02","Produto":"Fixo","cancelamentos":1,"mrr_perdido":69.9,"life_time_medio":6.0,"receita_total_recebida":100.0},{"mes_cancel":"2026-02","Produto":"Internet","cancelamentos":449,"mrr_perdido":42296.77,"life_time_medio":33.3,"receita_total_recebida":1175152.55},{"mes_cancel":"2026-02","Produto":"Móvel","cancelamentos":92,"mrr_perdido":3999.43,"life_time_medio":2.3,"receita_total_recebida":234.7},{"mes_cancel":"2026-02","Produto":"TV","cancelamentos":76,"mrr_perdido":3565.76,"life_time_medio":5.4,"receita_total_recebida":300.0},{"mes_cancel":"2026-03","Produto":"Fixo","cancelamentos":3,"mrr_perdido":119.7,"life_time_medio":8.7,"receita_total_recebida":0.0},{"mes_cancel":"2026-03","Produto":"Internet","cancelamentos":658,"mrr_perdido":62193.22,"life_time_medio":31.4,"receita_total_recebida":1616320.54},{"mes_cancel":"2026-03","Produto":"Móvel","cancelamentos":231,"mrr_perdido":11049.51,"life_time_medio":2.9,"receita_total_recebida":926.78},{"mes_cancel":"2026-03","Produto":"TV","cancelamentos":116,"mrr_perdido":5447.24,"life_time_medio":6.7,"receita_total_recebida":557.55},{"mes_cancel":"2026-04","Produto":"Fixo","cancelamentos":4,"mrr_perdido":159.6,"life_time_medio":4.0,"receita_total_recebida":0.0},{"mes_cancel":"2026-04","Produto":"Internet","cancelamentos":575,"mrr_perdido":55912.14,"life_time_medio":32.8,"receita_total_recebida":1550092.12},{"mes_cancel":"2026-04","Produto":"Móvel","cancelamentos":161,"mrr_perdido":7503.25,"life_time_medio":2.4,"receita_total_recebida":1592.64},{"mes_cancel":"2026-04","Produto":"TV","cancelamentos":106,"mrr_perdido":4855.69,"life_time_medio":6.7,"receita_total_recebida":0.0},{"mes_cancel":"2026-05","Produto":"Fixo","cancelamentos":5,"mrr_perdido":199.5,"life_time_medio":7.4,"receita_total_recebida":0.0},{"mes_cancel":"2026-05","Produto":"Internet","cancelamentos":610,"mrr_perdido":58804.99,"life_time_medio":33.7,"receita_total_recebida":1729171.35},{"mes_cancel":"2026-05","Produto":"Móvel","cancelamentos":136,"mrr_perdido":6403.53,"life_time_medio":2.7,"receita_total_recebida":2252.49},{"mes_cancel":"2026-05","Produto":"TV","cancelamentos":101,"mrr_perdido":4396.26,"life_time_medio":7.0,"receita_total_recebida":0.0}];
+
+let LTV_REAL = [{"Produto":"Internet","cancelamentos":2830,"life_time_medio":32.7,"ticket_medio":95.41,"receita_media_por_cliente":2529.21,"ltv_real":3119.74},{"Produto":"TV","cancelamentos":514,"life_time_medio":5.8,"ticket_medio":45.05,"receita_media_por_cliente":1.86,"ltv_real":263.35},{"Produto":"Móvel","cancelamentos":723,"life_time_medio":2.5,"ticket_medio":46.16,"receita_media_por_cliente":7.48,"ltv_real":116.9},{"Produto":"Fixo","cancelamentos":17,"life_time_medio":5.9,"ticket_medio":41.66,"receita_media_por_cliente":19.96,"ltv_real":247.54}];
+
+// ============================================================
+// RENDER FINANCEIRO
+// ============================================================
+function renderFinanceiro() {
+  // Aplicar filtros: produto e ano sobre MRR_DATA (que agora tem dimensão produto)
+  let base = MRR_DATA;
+  if (ANO_FILTRO) base = base.filter(r => r.cohort.startsWith(ANO_FILTRO));
+  if (PROD_FILTROS.size > 0) base = base.filter(r => PROD_FILTROS.has(r.produto));
+
+  // Agrupar por cohort para os gráficos e tabela
+  const byCohort = {};
+  base.forEach(r => {
+    if (!byCohort[r.cohort]) byCohort[r.cohort] = {cohort:r.cohort, total:0, ativos:0, cancelados:0, mrr_ativo:0, mrr_perdido:0, valAt:0, valPd:0, meses_ate_hoje:r.meses_ate_hoje, receita_gerada_estimada:0};
+    const b = byCohort[r.cohort];
+    b.total += r.total; b.ativos += r.ativos; b.cancelados += r.cancelados;
+    b.mrr_ativo += r.mrr_ativo; b.mrr_perdido += r.mrr_perdido;
+    b.valAt += r.mrr_ativo; b.valPd += r.mrr_perdido;
+    b.receita_gerada_estimada += r.receita_gerada_estimada;
+  });
+  const cohortRows = Object.values(byCohort).sort((a,b) => a.cohort.localeCompare(b.cohort));
+  cohortRows.forEach(r => {
+    r.ticket_ativo = r.ativos > 0 ? r.mrr_ativo / r.ativos : 0;
+    r.ticket_cancelado = r.cancelados > 0 ? r.mrr_perdido / r.cancelados : 0;
+    r.mrr_ativo = Math.round(r.mrr_ativo * 100)/100;
+    r.mrr_perdido = Math.round(r.mrr_perdido * 100)/100;
+  });
+
+  // Filtrar CHURN_FIN por produto
+  let churnFiltrado = CHURN_FIN;
+  if (PROD_FILTROS.size > 0) churnFiltrado = churnFiltrado.filter(r => PROD_FILTROS.has(r.Produto));
+
+  // Agrupar churn por mês
+  const churnByMes = {};
+  churnFiltrado.forEach(r => {
+    if (!churnByMes[r.mes_cancel]) churnByMes[r.mes_cancel] = {mes_cancel:r.mes_cancel, cancelamentos:0, mrr_perdido:0, life_sum:0, lt_count:0};
+    churnByMes[r.mes_cancel].cancelamentos += r.cancelamentos;
+    churnByMes[r.mes_cancel].mrr_perdido += r.mrr_perdido;
+    churnByMes[r.mes_cancel].life_sum += r.life_time_medio * r.cancelamentos;
+    churnByMes[r.mes_cancel].lt_count += r.cancelamentos;
+  });
+  const churnMes = Object.values(churnByMes).sort((a,b) => a.mes_cancel.localeCompare(b.mes_cancel));
+  churnMes.forEach(r => { r.life_time_medio = r.lt_count > 0 ? Math.round(r.life_sum/r.lt_count*10)/10 : 0; r.mrr_perdido = Math.round(r.mrr_perdido*100)/100; });
+
+  // Filtrar LTV_REAL por produto
+  const ltvFiltrado = PROD_FILTROS.size > 0 ? LTV_REAL.filter(r => PROD_FILTROS.has(r.Produto)) : LTV_REAL;
+
+  // KPIs
+  const mrr_atual      = cohortRows.reduce((a,r) => a+r.mrr_ativo, 0);
+  const mrr_perdido    = cohortRows.reduce((a,r) => a+r.mrr_perdido, 0);
+  const mrr_perdido_acum = churnMes.reduce((a,r) => a+r.mrr_perdido, 0);
+  const tot_ativos     = cohortRows.reduce((a,r) => a+r.ativos, 0);
+  const ticket_medio   = tot_ativos > 0 ? mrr_atual / tot_ativos : 0;
+  const pct_perdido    = mrr_perdido / (mrr_atual + mrr_perdido) * 100;
+  const arr = mrr_atual * 12;
+  const ltv_principal  = ltvFiltrado.length ? ltvFiltrado.sort((a,b) => b.ltv_real-a.ltv_real)[0] : null;
+  const filtLabel      = PROD_FILTROS.size > 0 ? [...PROD_FILTROS].join(', ') : 'Todos os produtos';
+
+  document.getElementById('kpiFinRow').innerHTML = `
+    <div class="kpi"><div class="kpi-label">MRR Ativo — ${filtLabel}</div><div class="kpi-value green">${fmtR(mrr_atual)}</div><div class="kpi-sub">receita recorrente mensal</div></div>
+    <div class="kpi"><div class="kpi-label">ARR Projetado (MRR × 12)</div><div class="kpi-value blue">${fmtR(arr)}</div><div class="kpi-sub">sem crescimento</div></div>
+    <div class="kpi"><div class="kpi-label">MRR Perdido / mês (cohorts)</div><div class="kpi-value red">${fmtR(mrr_perdido)}</div><div class="kpi-sub">${pct_perdido.toFixed(1)}% do MRR total vendido</div></div>
+    <div class="kpi"><div class="kpi-label">MRR Perdido Acum. (churn real)</div><div class="kpi-value red">${fmtR(mrr_perdido_acum)}</div><div class="kpi-sub">jan–mai/2026 base Churn</div></div>
+    <div class="kpi"><div class="kpi-label">Ticket Médio Ativo</div><div class="kpi-value yellow">${fmtR(ticket_medio)}</div><div class="kpi-sub">ponderado por contratos ativos</div></div>
+    ${ltv_principal ? `<div class="kpi"><div class="kpi-label">LTV Real — ${ltv_principal.Produto}</div><div class="kpi-value blue">${fmtR(ltv_principal.ltv_real)}</div><div class="kpi-sub">life time: ${ltv_principal.life_time_medio}m × ticket</div></div>` : ''}
+  `;
+
+  // Gráfico MRR ativo vs perdido por cohort
+  const labels = cohortRows.map(r => cohortLabel(r.cohort));
+  drawBarChart('chartMrrCohort', labels, [
+    {name:'MRR Ativo',   vals: cohortRows.map(r => r.mrr_ativo)},
+    {name:'MRR Perdido', vals: cohortRows.map(r => r.mrr_perdido)},
+  ], 260, ['#3fb950','#f85149'], false);
+
+  // Gráfico MRR perdido mensal
+  const clabels = churnMes.map(r => r.mes_cancel.replace('2026-','').replace('01','jan').replace('02','fev').replace('03','mar').replace('04','abr').replace('05','mai')+'/26');
+  drawBarChart('chartMrrPerdido', clabels, [{name:'MRR Perdido', vals: churnMes.map(r => r.mrr_perdido)}], 260, ['#f85149'], false);
+
+  // LTV Real por produto (filtrado)
+  const ltvEl = document.getElementById('ltvProdList');
+  const corProd = {Internet:'#58a6ff',TV:'#e88c23',Móvel:'#3fb950',Fixo:'#a371f7'};
+  const maxLtv = Math.max(...ltvFiltrado.map(r => r.ltv_real), 1);
+  ltvEl.innerHTML = ltvFiltrado.length ? ltvFiltrado.sort((a,b) => b.ltv_real-a.ltv_real).map(r => {
+    const cor = corProd[r.Produto] || '#8b949e';
+    return `<div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+        <span style="font-size:13px;font-weight:600;color:${cor}">${r.Produto}</span>
+        <span style="font-size:12px;color:var(--muted)">${r.cancelamentos} cancelados • <b style="color:${cor}">${r.life_time_medio}m</b> • ticket: ${fmtR(r.ticket_medio)}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1;background:#21262d;border-radius:4px;height:18px;overflow:hidden">
+          <div style="width:${(r.ltv_real/maxLtv*100).toFixed(1)}%;height:100%;background:${cor};border-radius:4px"></div>
+        </div>
+        <span style="font-size:14px;font-weight:700;color:${cor};min-width:90px;text-align:right">${fmtR(r.ltv_real)}</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:3px">Receita média realizada: ${fmtR(r.receita_media_por_cliente)}</div>
+    </div>`;
+  }).join('') : '<div style="color:var(--muted);padding:8px">Selecione um produto com dados de LTV.</div>';
+
+  // Churn mensal financeiro (filtrado)
+  const churnFinEl = document.getElementById('churnFinList');
+  const maxMrr = Math.max(...churnMes.map(r => r.mrr_perdido), 1);
+  churnFinEl.innerHTML = churnMes.length ? churnMes.map(r => {
+    const mes = r.mes_cancel.replace('2026-','').replace('01','jan').replace('02','fev').replace('03','mar').replace('04','abr').replace('05','mai')+'/26';
+    const ltColor = r.life_time_medio >= 24 ? '#3fb950' : r.life_time_medio >= 12 ? '#d29922' : '#f85149';
+    return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <span style="font-size:11px;font-weight:600;color:#8b949e;min-width:48px;text-align:right">${mes}</span>
+      <div style="flex:1;background:#21262d;border-radius:3px;height:14px;overflow:hidden">
+        <div style="width:${(r.mrr_perdido/maxMrr*100).toFixed(1)}%;height:100%;background:#f85149;border-radius:3px"></div>
+      </div>
+      <span style="font-size:12px;font-weight:700;color:#f85149;min-width:90px;text-align:right">${fmtR(r.mrr_perdido)}</span>
+      <span style="font-size:11px;color:${ltColor};min-width:70px;text-align:right" title="Life time médio">⏱ ${r.life_time_medio}m</span>
+      <span style="font-size:11px;color:var(--muted);min-width:50px;text-align:right">${r.cancelamentos} cx</span>
+    </div>`;
+  }).join('') : '<div style="color:var(--muted);padding:8px">Sem dados para o filtro selecionado.</div>';
+
+  // Tabela por cohort
+  const tbody = document.getElementById('tbodyFinCohort');
+  let html = '';
+  cohortRows.forEach((r,i) => {
+    const pctPerdido = r.mrr_ativo + r.mrr_perdido > 0 ? r.mrr_perdido / (r.mrr_ativo + r.mrr_perdido) * 100 : 0;
+    const cor = pctPerdido >= 20 ? 'var(--danger)' : pctPerdido >= 10 ? 'var(--warn)' : 'var(--accent)';
+    const bg = i%2===0 ? 'transparent' : 'rgba(255,255,255,0.02)';
+    html += `<tr style="background:${bg}">
+      <td>${cohortLabel(r.cohort)}</td>
+      <td>${fmt(r.total)}</td>
+      <td class="green">${fmt(r.ativos)}</td>
+      <td class="red">${fmt(r.cancelados)}</td>
+      <td class="green" style="font-weight:600">${fmtR(r.mrr_ativo)}</td>
+      <td class="red">${fmtR(r.mrr_perdido)}</td>
+      <td style="color:${cor};font-weight:600">${pctPerdido.toFixed(1)}%</td>
+      <td>${fmtR(r.ticket_ativo)}</td>
+      <td style="color:var(--muted)">${fmtR(r.ticket_cancelado)}</td>
+      <td style="color:var(--muted)">${r.meses_ate_hoje}</td>
+      <td class="blue" style="font-weight:600">${fmtR(r.receita_gerada_estimada)}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+
+  // Totalizador
+  const tot_mrr_at  = cohortRows.reduce((a,r)=>a+r.mrr_ativo,0);
+  const tot_mrr_pd  = cohortRows.reduce((a,r)=>a+r.mrr_perdido,0);
+  const tot_rec_est = cohortRows.reduce((a,r)=>a+r.receita_gerada_estimada,0);
+  const tot_pct     = (tot_mrr_at+tot_mrr_pd) > 0 ? tot_mrr_pd/(tot_mrr_at+tot_mrr_pd)*100 : 0;
+  document.getElementById('tfootFinCohort').innerHTML = `<tr style="background:#1c2128">
+    <td colspan="4" style="font-weight:700;color:var(--text);text-align:right;padding:9px 14px">TOTAL</td>
+    <td style="font-weight:700;color:var(--accent)">${fmtR(tot_mrr_at)}</td>
+    <td style="font-weight:700;color:var(--danger)">${fmtR(tot_mrr_pd)}</td>
+    <td style="font-weight:700;color:var(--warn)">${tot_pct.toFixed(1)}%</td>
+    <td colspan="3"></td>
+    <td style="font-weight:700;color:var(--accent2)">${fmtR(tot_rec_est)}</td>
+  </tr>`;
+}
+
+function renderAll() {
+  initAnoBtns();
+  initProdBtns();
+  renderKPIs();
+  fillDropdowns();
+  renderCohortTable();
+  renderProduto();
+  renderCidade();
+  renderVendedor();
+  renderHeatmap();
+  renderFinanceiro();
+  setTimeout(renderCharts, 80);
+}
+
+window.addEventListener('load', renderAll);
+window.addEventListener('resize', () => setTimeout(renderCharts, 100));
+</script>
+</body>
+</html>
